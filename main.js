@@ -69,9 +69,8 @@ function open(file) {
     win.webContents.once('did-finish-load', () => send(file));
   else sent = send(file);
 
-  // A reader is for files you edit elsewhere — reflow when they change. ponytail:
-  // fs.watch fires 2-3x per save, hence the timer; re-arm after each event, since
-  // an atomic save (write-then-rename) leaves the watch on a dead inode.
+  // ponytail: fs.watch fires 2-3x per save, hence the timer; re-arm after each
+  // event, since an atomic save (write-then-rename) leaves it on a dead inode.
   const arm = () => {
     watcher?.close();
     try {
@@ -135,8 +134,7 @@ function listTree(root) {
 
 // --- ask the model ----------------------------------------------------------
 // ~/.mdread.json  {"apiKey": "...", "model": "...", "baseURL": "..."}
-// Any OpenAI-compatible endpoint works — swapping providers is a URL change. The
-// key stays in this process; the page never sees it. Env overrides: stub tests.
+// Any OpenAI-compatible endpoint works. The key stays in this process, never the page.
 const CONFIG = process.env.MDREAD_CONFIG || path.join(os.homedir(), '.mdread.json');
 const NOTES = process.env.MDREAD_NOTES || path.join(os.homedir(), '.mdread-notes.md');
 const DEFAULT_MODEL = 'deepseek/deepseek-v4-flash-0731';
@@ -192,9 +190,8 @@ const M = {
     notes: 'Things you have noted:',
   },
 };
-// The renderer's language, announced over the `lang` channel at boot and on every
-// toggle. It wins over the config: cfg.lang alone gives an English menu bar over a
-// Chinese UI whenever the config is corrupt or unwritable.
+// The renderer's language, announced over the `lang` channel. It wins over cfg.lang,
+// which alone would give an English menu bar over a Chinese UI on a corrupt config.
 let langPref = null;
 // a hand-edited config with lang:"fr" must not pick an empty dictionary — M[l] gates it
 const langNow = () => { const l = langPref || readCfg().lang; return M[l] ? l : app.getLocale().startsWith('zh') ? 'zh' : 'en' };
@@ -220,8 +217,7 @@ const TOOLS = {
     doc: true,
     description: '读取用户当前正在阅读的整篇文档。当选中的片段不足以回答时调用；超长文档优先用 search_document。',
     parameters: { type: 'object', properties: {} },
-    // Ask the renderer what it's displaying: file-open, drag-drop and live re-reads
-    // alike, with no path tracking here.
+    // Ask the renderer what it's displaying, so no path tracking is needed here.
     // ponytail: 60k-char cap so a giant document can't blow the context window.
     run: async () => {
       const s = (await win.webContents.executeJavaScript('__mdread.source')) || '';
@@ -307,9 +303,8 @@ async function docContext() {
 // loop below checks it. A *new* ask bumps it too, so an older one is invalidated.
 let gen = 0;
 
-// One round trip. Streams text to the renderer; returns the assistant message with
-// tool_calls reassembled from deltas. Never throws — a failure comes home as
-// `msg.error` beside whatever already streamed.
+// One round trip. Streams text to the renderer, returns the assistant message with
+// tool_calls reassembled from deltas. Never throws — failures ride on `msg.error`.
 async function turn({ apiKey, model, baseURL, serverTools }, messages, live) {
   // No AbortSignal, and none needed: breaking out of the for-await below closes
   // the socket, so cancellation costs nothing at the fetch call.
@@ -321,8 +316,7 @@ async function turn({ apiKey, model, baseURL, serverTools }, messages, live) {
       headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         model, stream: true, messages,
-        // Server tools run at the provider — we see the answer, never the call.
-        // A plain string is the tool id; an object passes options through as-is.
+        // Server tools run at the provider. String = tool id; object = options as-is.
         tools: [...toolSchema, ...serverTools.map(t => typeof t === 'string' ? { type: t } : t)],
       }),
       // `0 fetch failed` names neither URL nor cause. undici puts the real reason
@@ -458,20 +452,17 @@ app.on('open-file', (e, file) => { e.preventDefault(); open(file) });
 pending = process.argv.slice(1).find(a => !a.startsWith('-') && isDoc(a));
 
 app.whenReady().then(() => {
-  // `showInactive` below is not enough: macOS activates a newly launched GUI app
-  // however its window is shown. 'accessory' keeps the self-check out of the Dock
-  // and the active-application slot, and its window still renders.
+  // macOS activates a newly launched GUI app however its window is shown, so
+  // `showInactive` alone isn't enough; 'accessory' still renders but never fronts.
   if (process.env.MDREAD_SELFTEST) app.setActivationPolicy?.('accessory');
   win = new BrowserWindow({
     width: 1040, height: 860, minWidth: 420,
     titleBarStyle: 'hiddenInset',
     backgroundColor: '#f3f2ee',
-    // Created hidden, then shown WITHOUT focus below — not left hidden, because
-    // self-check legs read real geometry and pixels a hidden window doesn't have.
+    // Hidden, then shown WITHOUT focus below: self-check legs read real geometry.
     show: !process.env.MDREAD_SELFTEST,
-    // All four are today's Electron defaults — pinned so a future accidental
-    // loosening shows up as a diff. sandbox is safe: preload.js touches only
-    // contextBridge/ipcRenderer/webUtils and the renderer never uses require.
+    // All four are today's Electron defaults, pinned so a future loosening shows up
+    // as a diff. sandbox is safe: preload.js needs no Node, the renderer no require.
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,
@@ -484,10 +475,9 @@ app.whenReady().then(() => {
   // Without this a crashed renderer leaves a working menu bar over a permanently
   // blank window. isDestroyed: teardown (⌘W, quit) also lands here, and reload() on
   // a webContents that is going away throws. Bounded, because a renderer dying
-  // during its own reload would loop forever, re-arming fs.watch every pass; the
-  // counter resets on any load that survives. NOT filtered on `details.reason`:
-  // forcefullyCrashRenderer reports 'killed', so excluding that as teardown
-  // disables recovery from real crashes. Only 'clean-exit' is unambiguous.
+  // during its own reload would loop forever re-arming fs.watch; the counter resets
+  // on any load that survives. NOT filtered on `details.reason` — a real crash
+  // reports 'killed', so only 'clean-exit' is unambiguously not one.
   let crashes = 0;
   win.webContents.on('did-finish-load', () => { crashes = 0 });
   win.webContents.on('render-process-gone', (_e, details = {}) => {
@@ -498,9 +488,8 @@ app.whenReady().then(() => {
     if (current) open(current);
   });
 
-  // Open links in the real browser, never in the reader window. Only http(s): a
-  // document is untrusted input, and openExternal on file:// or a custom scheme
-  // hands the OS an app-launch primitive. Split out so the check is assertable.
+  // Open links in the real browser, never here. Only http(s): a document is untrusted
+  // input, and openExternal on file:// hands the OS an app-launch primitive.
   const external = url => /^https?:\/\//i.test(url);
   const openExternal = url => { if (external(url)) shell.openExternal(url) };
   win.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' } });
@@ -582,8 +571,7 @@ app.whenReady().then(() => {
   buildMenu();
 
   ipcMain.handle('pick', () => pick());
-  // Quick Open (⌘P) / drag-drop / history. False for anything unopenable, so the
-  // renderer can drop it from its lists instead of silently doing nothing.
+  // ⌘P / drag-drop / history. False for anything unopenable, so the renderer drops it.
   ipcMain.handle('open-path', (_e, p) => isDoc(p) && open(p));
   ipcMain.handle('list-tree', (_e, dir) => listTree(dir));   // no dir: readdirSync throws, walk swallows, {[], false}
   ipcMain.handle('list-dir', (_e, dir) => {
@@ -592,16 +580,15 @@ app.whenReady().then(() => {
         .filter(d => d.isFile() && isDoc(d.name)).map(d => d.name);
     } catch { return [] }
   });
-  // Find in page (⌘F) — Chromium's native find, match count streams back below.
-  // Always findNext:true: findNext:false delays or drops found-in-page.
+  // ⌘F — Chromium's native find; match count streams back below. Always
+  // findNext:true, because findNext:false delays or drops found-in-page.
   ipcMain.handle('find', (_e, { text, forward = true }) => {
     if (text) win.webContents.findInPage(text, { forward, findNext: true });
   });
   ipcMain.handle('stop-find', () => win.webContents.stopFindInPage('clearSelection'));
   win.webContents.on('found-in-page', (_e, r) =>
     win.webContents.send('find-result', { active: r.activeMatchOrdinal, total: r.matches }));
-  // Exports return 'ok' | 'cancel' | 'error' so the renderer can toast failures
-  // without nagging on a dialog cancel. bytes() runs only after a path is picked.
+  // 'ok' | 'cancel' | 'error', so a failure toasts but a dialog cancel doesn't.
   const saveAs = async (name, bytes) => {
     const { filePath } = await dialog.showSaveDialog(win, { defaultPath: String(name) });
     if (!filePath) return 'cancel';
@@ -609,11 +596,10 @@ app.whenReady().then(() => {
     catch { return 'error' }
   };
   ipcMain.handle('export-annos', (_e, { name, content }) => saveAs(name, () => String(content)));
-  // Write the open document. No path parameter — `current` is the only file this
-  // can ever touch, so the renderer never gets an arbitrary write primitive.
-  // `baseline` is what the renderer believes is on disk, `dir`/`name` which
-  // document that is; if either has moved on, refuse rather than clobber. Naming a
-  // file to *check* is not naming one to write, and both halves are needed:
+  // Write the open document. No path parameter — `current` is the only file this can
+  // ever touch, so the renderer never gets an arbitrary write primitive. `baseline`
+  // is what the renderer believes is on disk, `dir`/`name` which document that is;
+  // if either has moved on, refuse rather than clobber. Both halves are needed:
   // baseline only identifies content, so byte-identical notes pass it, and a
   // main-side open between the renderer's read and this call would misplace the edit.
   const saveDoc = (_e, { text, baseline, dir, name }) => {
@@ -622,15 +608,15 @@ app.whenReady().then(() => {
     if (path.dirname(current) !== dir || path.basename(current) !== name) return 'conflict';
     let disk;
     // toString and Buffer.from inside the try: both throw past the string/buffer
-    // limit, and an uncaught throw rejects the invoke and wedges the textarea shut.
+    // limit, and an uncaught throw rejects the invoke, wedging the textarea shut.
     try {
       const buf = fs.readFileSync(current);
       disk = buf.toString('utf8');
       // Not UTF-8 — never rewrite it. A lossy decode turns every foreign byte into
-      // U+FFFD, and the baseline check cannot see it: both sides are decoded strings
-      // carrying identical replacement chars, so they compare equal and an edit to
-      // one block destroys the document. Round-trip, not disk.includes('�') — a
-      // real UTF-8 file may hold one and must stay editable.
+      // U+FFFD and the baseline check cannot see it: both sides are decoded strings
+      // with identical replacement chars, so they compare equal and an edit to one
+      // block destroys the document. Round-trip, not disk.includes('�') — a real
+      // UTF-8 file may hold one and must stay editable.
       if (!Buffer.from(disk).equals(buf)) return 'encoding';
     } catch { return 'error' }
     if (disk !== baseline) return 'conflict';
@@ -640,16 +626,15 @@ app.whenReady().then(() => {
     try {
       // A symlinked note is edited through, not replaced: renameSync onto `current`
       // would drop a regular file on the link and orphan the real note. The baseline
-      // was read through the link, so this is the same inode; `current` stays the
-      // title and watcher path. A symlinked *directory* resolves too, keeping the
-      // temp beside the real file so the rename stays atomic.
+      // was read through the link, so this is the same inode. A symlinked *directory*
+      // resolves too, keeping the temp beside the real file so rename stays atomic.
       const target = fs.realpathSync(current);
       tmp = target + '.mdread-tmp';
       const { mode } = fs.statSync(target);
       // rm + 'wx', never a bare 'w'. 'w' follows a symlink already sitting on the
       // temp path, so anyone who can plant one turns a note edit into "overwrite an
-      // arbitrary file, then rename it over the note". rm clears a crashed save's
-      // leftover or a planted link; 'wx' refuses whatever recreates it after.
+      // arbitrary file, then rename it over the note". rm clears the leftover or the
+      // planted link; 'wx' refuses whatever recreates it in between.
       fs.rmSync(tmp, { force: true });
       fs.writeFileSync(tmp, text, { mode, flag: 'wx' });
       // `mode` on create is umask-masked (0664 lands 0644); chmod is not. Both, not
@@ -673,13 +658,11 @@ app.whenReady().then(() => {
   // Settings card. baseURL/model round-trip freely; the key is write-only — the
   // renderer can ask whether one exists but never read it back. An emptied
   // baseURL/model/lang is deleted so the default returns; apiKey is the exception,
-  // since a blank field means "keep what's there" — so nothing in the UI can remove
-  // a stored key, only an edit to ~/.mdread.json. Returns 'ok' | 'badconfig' |
-  // 'error'; the renderer shows the verdict and only closes on 'ok'.
+  // since a blank field means "keep what's there" — so only an edit to
+  // ~/.mdread.json can remove a stored key. Returns 'ok' | 'badconfig' | 'error'.
   ipcMain.handle('save-config', (_e, patch) => {
-    // parseCfg, not readCfg(): readCfg's never-throw contract answers {} for a
-    // corrupt file, and writing that back destroys a key the user can plainly see
-    // (both READMEs tell users to hand-edit this file).
+    // parseCfg, not readCfg(): readCfg answers {} for a corrupt file, and writing
+    // that back destroys a key the user can plainly see in it.
     let cfg;
     try { cfg = parseCfg(read(CONFIG, '')) } catch { return 'badconfig' }
     // Valid-JSON non-objects are worse than a parse error: `cfg[k] = v` on a
@@ -688,11 +671,10 @@ app.whenReady().then(() => {
     for (const k of ['apiKey', 'model', 'baseURL', 'lang'])
       if (typeof patch[k] === 'string')
         { if (patch[k]) cfg[k] = patch[k]; else if (k !== 'apiKey') delete cfg[k] }
-    // Write-temp-then-rename, same as saveDoc and for the same reason: a bare
-    // writeFileSync dying mid-write (ENOSPC) truncates the config, and 'error' then
-    // reads as "nothing saved" over a destroyed API key. accessSync first, because
-    // rename needs only the DIRECTORY writable and walks past a chmod 444 config.
-    // 'wx' + rm as in saveDoc: never write through a planted symlink.
+    // Write-temp-then-rename, same as saveDoc: a bare writeFileSync dying mid-write
+    // truncates the config, and 'error' then reads as "nothing saved" over a
+    // destroyed API key. accessSync first, because rename needs only the DIRECTORY
+    // writable and walks past a chmod 444 config. 'wx' + rm as in saveDoc.
     const tmp = CONFIG + '.mdread-tmp';
     try {
       if (fs.existsSync(CONFIG)) fs.accessSync(CONFIG, fs.constants.W_OK);
@@ -704,8 +686,7 @@ app.whenReady().then(() => {
     } catch { try { fs.unlinkSync(tmp) } catch {} return 'error' }
     return 'ok';
   });
-  // Its own channel, not a corner of save-config: the menu bar must follow the UI
-  // even when the config is corrupt or unwritable and the save is refused.
+  // Its own channel: the menu bar must follow the UI even when the save is refused.
   ipcMain.on('lang', (_e, l) => { if (M[l] && l !== langPref) { langPref = l; buildMenu() } });
   ipcMain.handle('config-info', () => {
     // The same second read save-config does: readCfg() would answer {} for a corrupt
@@ -721,8 +702,8 @@ app.whenReady().then(() => {
   // Shell self-check:  MDREAD_SELFTEST=1 npm start -- test.md
   // Loaded here, not earlier: open() above installs its own did-finish-load handler
   // and the harness must not race the first render. Internals go in explicitly —
-  // that object is its whole coupling surface. A harness that fails to load must
-  // exit, not hang: swallowing the throw leaves nothing to call app.quit().
+  // that object is its whole coupling surface. A harness that fails to load exits
+  // rather than hangs: swallowing the throw leaves nothing to call app.quit().
   if (process.env.MDREAD_SELFTEST)
     try { require('./selftest-main.js')({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask, external, root: __dirname }) }
     catch (e) { console.error('SELFTEST HARNESS FAILED ' + e.message); process.exit(1) }
