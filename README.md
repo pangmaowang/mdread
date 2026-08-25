@@ -66,7 +66,7 @@ cp -R dist/mac-arm64/MDRead.app /Applications/
 > ```
 >
 > 另外未签名的构建产物签名标识是 `Electron` 而非 app 的 bundle id，先补一个 ad-hoc 签名更稳：
-> `codesign --force --deep --sign - --identifier com.osito.mdread /Applications/MDRead.app`
+> `codesign --force --deep --sign - --identifier io.github.pangmaowang.mdread /Applications/MDRead.app`
 
 **没有预编译下载**，就是要你自己构建 —— 应用未做代码签名（Apple 开发者账号 $99/年），
 别人给的未签名 .app 会被 Gatekeeper 拦下（要 `xattr -cr` 才能开），自己构建的则不会。

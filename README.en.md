@@ -78,7 +78,7 @@ Then on any `.md`: Get Info → Open with → MDRead → Change All.
 >
 > Also, an unsigned build carries the signing identifier `Electron` rather than the
 > app's bundle id; ad-hoc signing first makes LaunchServices happier:
-> `codesign --force --deep --sign - --identifier com.osito.mdread /Applications/MDRead.app`
+> `codesign --force --deep --sign - --identifier io.github.pangmaowang.mdread /Applications/MDRead.app`
 
 **There are no prebuilt downloads on purpose.** The app isn't code-signed (that
 needs a $99/yr Apple developer account), and an unsigned `.app` handed to you by
