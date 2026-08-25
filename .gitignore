@@ -1,0 +1,8 @@
+node_modules/
+dist/
+
+# never commit a config — the API key lives in ~/.mdread.json, not here
+.mdread.json
+.mdread-notes.md
+
+.DS_Store

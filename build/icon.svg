@@ -1,0 +1,14 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <!-- macOS squircle-ish rounded rect with standard ~10% margin -->
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbfaf6"/>
+      <stop offset="1" stop-color="#edebe3"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="184" fill="url(#paper)"/>
+  <rect x="101" y="101" width="822" height="822" rx="183" fill="none" stroke="#000000" stroke-opacity="0.08" stroke-width="2"/>
+  <text x="512" y="646" font-family="Georgia, 'Times New Roman', serif" font-size="560"
+        text-anchor="middle" fill="#3a3833">M</text>
+  <rect x="382" y="742" width="260" height="22" rx="11" fill="#b0413e"/>
+</svg>

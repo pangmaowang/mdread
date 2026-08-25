@@ -1,0 +1,59 @@
+{
+  "name": "mdread",
+  "version": "1.0.0",
+  "description": "纯阅读的 Markdown 阅读器 / A Markdown reader that only reads",
+  "license": "MIT",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^43.2.0",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "appId": "com.osito.mdread",
+    "productName": "MDRead",
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "app.js",
+      "Resources/**"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "identity": null,
+      "extendInfo": {
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Markdown",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Default",
+            "CFBundleTypeIconFile": "icon.icns",
+            "CFBundleTypeExtensions": [
+              "md",
+              "markdown",
+              "mdown",
+              "mkd"
+            ],
+            "LSItemContentTypes": [
+              "net.daringfireball.markdown",
+              "public.markdown",
+              "net.ia.markdown"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

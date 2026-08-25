@@ -1,0 +1,124 @@
+/* Paper — MDRead 自带默认主题（原创，随仓库 MIT）。
+ *
+ * newsprint 的气质，但不是 newsprint 的 CSS —— Typora 官方主题至今没有声明
+ * license（2026-08 复核过），所以一行都不能抄。真正让印刷品看起来像印刷品的，
+ * 不是配色也不是字体，是**基线网格**：newsprint 的每一个纵向数值都是 24px 的
+ * 整数倍，而这里原来用的是 0.9em / 1.8em / 0.7em 这种各自为政的值（14.4 / 28.8 /
+ * 11.2px），谁也对不上谁 —— 差的就是这点。
+ *
+ * 下面所有纵向留白都是 --lh 的整数倍。网格取 1.625rem（26px）而不是拉丁排版
+ * 惯用的 24px：中文字面率高，需要更多行间空气，而这里的文档是中英混排的。
+ * 想调松紧只改 --lh 一个值，整页节奏一起走。
+ */
+
+@font-face {
+  font-family: 'PT Serif'; font-style: normal; font-weight: 400;
+  src: local('PT Serif'), url('paper/pt-serif-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+2074, U+20AC, U+2122;
+}
+@font-face {
+  font-family: 'PT Serif'; font-style: italic; font-weight: 400;
+  src: local('PT Serif Italic'), url('paper/pt-serif-latin-400-italic.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+2074, U+20AC, U+2122;
+}
+@font-face {
+  font-family: 'PT Serif'; font-style: normal; font-weight: 700;
+  src: local('PT Serif Bold'), url('paper/pt-serif-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+2074, U+20AC, U+2122;
+}
+@font-face {
+  font-family: 'PT Serif'; font-style: italic; font-weight: 700;
+  src: local('PT Serif Bold Italic'), url('paper/pt-serif-latin-700-italic.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+2074, U+20AC, U+2122;
+}
+
+:root {
+  --lh: 1.625rem;        /* 26px — the baseline everything below is a multiple of */
+  --half: 0.8125rem;     /* 13px — only ever used in pairs that add back to --lh */
+  --accent: #b0413e;
+  --rule: #d8d5cc;
+  --quiet: #6b6860;
+  /* the shell paints body from these two — every other theme declares them */
+  --bg-color: #f3f2ee;
+  --text-color: #1f1a17;
+}
+
+#write {
+  /* 640px ≈ the measure a book uses. The old 780px was the other half of why
+     this read like a web page instead of a page. */
+  max-width: 40rem;
+  font-family: 'PT Serif', Georgia, 'Songti SC', 'Noto Serif CJK SC', serif;
+  font-size: 1rem;
+  line-height: var(--lh);
+  color: #1f1a17;
+  text-rendering: optimizeLegibility;
+}
+
+/* One direction only. Margins that push from both sides collapse against each
+   other differently depending on what precedes a block, which is exactly how a
+   grid comes apart. */
+#write p,
+#write blockquote,
+#write pre,
+#write table,
+#write ul,
+#write ol,
+#write figure { margin: 0 0 var(--lh); }
+
+#write h1, #write h2, #write h3, #write h4, #write h5, #write h6 {
+  font-weight: 700;
+  color: #1b1611;
+  margin: calc(var(--lh) * 2) 0 var(--lh);   /* 52 above, 26 below */
+}
+
+#write h1 {
+  font-size: 1.875em;                        /* 30px */
+  line-height: calc(var(--lh) * 2);          /* 52 — two lines of the grid */
+  /* the rule splits one baseline into 13 + 13, so the grid still adds up.
+     A hairline, not the near-black the text uses: a heavy rule under the title
+     is the loudest thing on an otherwise quiet page. */
+  padding-bottom: var(--half);
+  margin-bottom: var(--half);
+  border-bottom: 1px solid var(--rule);
+}
+#write h2 { font-size: 1.3125em; line-height: var(--lh) }   /* 21px */
+#write h3 { font-size: 1.125em;  line-height: var(--lh) }   /* 18px */
+#write h4, #write h5, #write h6 { font-size: 1em; line-height: var(--lh) }
+#write h5, #write h6 { color: var(--quiet) }
+
+/* Quiet links: a permanent underline under every link turns a paragraph into a
+   dotted line. Colour carries it; the underline arrives on hover. */
+#write a { color: var(--accent); text-decoration: none }
+#write a:hover { text-decoration: underline }
+
+#write blockquote {
+  padding: 0 0 0 var(--lh);
+  border-left: 2px solid var(--rule);
+  color: var(--quiet);
+}
+#write blockquote > :last-child { margin-bottom: 0 }
+
+#write code, #write tt { font-family: Menlo, Consolas, monospace; font-size: 0.88em }
+
+#write table { border-collapse: collapse; font-size: 0.95em }
+#write th, #write td { border: 1px solid var(--rule); padding: 0.4em 0.8em }
+#write th { background: #ebe8e0; font-weight: 700 }
+
+#write hr {
+  border: none; border-top: 1px solid var(--rule);
+  width: 60%;
+  /* 52 above + 26 below, the rule itself absorbed by the 1px border */
+  margin: calc(var(--lh) * 2) auto var(--lh);
+}
+
+#write img { max-width: 100% }
+
+/* Lists keep the grid: items sit on it, and a nested list is part of its parent
+   item rather than a new block, so it must not add another baseline. */
+#write ul, #write ol { padding-left: 1.5em }
+#write li { margin: 0 }
+#write li > p { margin: 0 0 var(--lh) }
+#write li > :last-child { margin-bottom: 0 }
+#write li > ul, #write li > ol { margin-bottom: 0 }
+
+::selection { background: #e4ddc9; }

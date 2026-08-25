@@ -1,0 +1,546 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- img-src omits http:/https: on purpose: a document is untrusted input, and a
+     remote <img> (or srcset, inline style url(), SVG <image>) is a phone-home on
+     open. Escape hatch for anyone who wants README badges: add ` https:` below.
+     form-action does NOT fall back to default-src, hence the explicit 'none'. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file:; font-src 'self'; connect-src 'none'; form-action 'none'">
+<title>MDRead</title>
+<link rel="stylesheet" href="Resources/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="Resources/vendor/texmath.css">
+<link id="hljs-css" rel="stylesheet" href="Resources/vendor/hljs/github.css">
+
+<style>
+/* Typora base, emulated. Themes only set things like `#write { max-width }` —
+   the centering and page padding live in Typora's own base stylesheet, not in
+   the theme. Loaded BEFORE the theme so the theme still wins on conflicts. */
+#write { margin: 0 auto; padding: 30px 30px 120px; box-sizing: border-box;
+         word-wrap: break-word }
+#write > *:first-child { margin-top: 0 !important }
+/* Typora's shell paints the window from these vars; themes (lapis) only
+   declare them and set nothing on body themselves. */
+body { background: var(--bg-color, #fdfdfd); color: var(--text-color, #333) }
+</style>
+
+<!-- Typora theme. Every theme targets #write, so they drop in unmodified.
+     The contract a drop-in theme must meet (there is nowhere else to read it):
+     - paint a background and text colour that resolve on body/#write — via
+       --bg-color/--text-color (the shim above) or its own rules. applyTheme()
+       reads the COMPUTED values to colour the chrome (--pg/--fg) and mermaid's
+       themeVariables; a theme that skips them gets browser defaults.
+     - optional --lh: the block rhythm used below mermaid diagrams (falls back
+       to 0.8em, the notion themes' own). Only paper.css declares it today.
+     - know that bare-tag selectors (a, kbd, blockquote) reach into the app's
+       chrome: three shims below (#outline a, #keys kbd, #ask blockquote) undo
+       the collisions found so far, and a new theme may need a fourth. -->
+
+<link id="theme-css" rel="stylesheet" href="Resources/themes/paper.css">
+
+<style>
+/* Our chrome only. Never style #write — that is the theme's job.
+   One exception below: Typora renders code blocks with CodeMirror, so every
+   theme styles .CodeMirror-* and leaves <pre><code> naked (and the inline-code
+   rule stripes each line). This shim is theme-agnostic on purpose. */
+#write pre { background: rgba(127,127,127,.09); padding: 1em 1.2em;
+             border-radius: 6px; overflow-x: auto; line-height: 1.55; position: relative }
+/* Same exception, second case: mermaid renders into a bare <div class="mermaid">
+   that no theme knows about. paper.css's block-margin rule lists p/blockquote/
+   pre/table/ul/ol/figure and uses one-direction margins, so the next block butted
+   straight against the diagram (measured: paper 0px → 26px). notion and
+   notion-dark were already 13px either way — this is a paper-only bug.
+   0.8em is what the notion themes' own block rule uses, so the fallback matches
+   their rhythm rather than inventing one. */
+#write .mermaid { margin: 0 0 var(--lh, 0.8em) }
+/* hover-copy on code blocks — our chrome, same exception as the pre shim */
+#write pre .copy { position: absolute; top: 6px; right: 8px; border: 0; cursor: pointer;
+                   font: 13px/1 var(--ui); color: inherit;
+                   background: none; padding: 4px 6px; border-radius: 5px;
+                   opacity: 0; transition: opacity .15s }
+/* glyph via CSS so it stays out of #write's text (annotation anchors read it) */
+#write pre .copy::after { content: '⧉' }
+#write pre .copy.done::after { content: '✓' }
+#write pre:hover .copy { opacity: .5 }
+#write pre .copy:hover { opacity: 1; background: rgba(127,127,127,.18) }
+/* frontmatter meta block — dim two-column grid instead of a stray --- heading */
+#write .fm { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px;
+             margin: 0 0 2em; padding: 10px 14px; border-radius: 6px;
+             background: rgba(127,127,127,.07); font-size: .8em; line-height: 1.6;
+             opacity: .75 }
+#write .fm span:nth-child(odd) { opacity: .6 }
+#write pre > code { background: none; border: 0; padding: 0; display: block;
+                    font-size: .92em; white-space: pre }
+
+/* --ui: one UI font for all chrome. --rail/--ask: each rail's width is also the
+   padding that keeps the page out from under it — two numbers that must agree. */
+:root { --ui: -apple-system, "PingFang SC", sans-serif; --rail: 240px; --ask: 400px }
+
+html { scroll-behavior: smooth }
+/* padding, not padding-left: the Ask rail moves padding-right, and a snap there
+   made the text jump a frame ahead of the panel it is making room for. */
+body { margin: 0; transition: padding .22s ease }
+body.outline { padding-left: var(--rail) }   /* push content, don't cover it */
+/* isolation: the document is untrusted HTML, and ONE inline style attribute —
+   `<div style="position:fixed;inset:0;z-index:2147483647;background:#fff">` —
+   covered the whole window, toast and ⚙ bubbles included. Stripping <style> does
+   not touch that; a stacking context does. #toast/#ask/#lightbox are body-level
+   siblings of #write at z-index 40-80, so nothing painted inside the document
+   can outrank them any more. NOT `contain: layout paint`: it fixes this too but
+   clips overflow, which cuts wide tables and mermaid diagrams. */
+#write { zoom: var(--z, 1); isolation: isolate }
+
+#bar { position: fixed; top: 0; left: 0; height: 2px; background: currentColor;
+       opacity: .35; z-index: 50; transition: width .1s }
+
+/* One glass recipe for every floating panel. --pg/--fg come from the active
+   theme, so the chrome belongs to whatever paper it floats over. Panels below
+   add only their own geometry and radius. */
+#hud, #menu, #cfg, #quick, #keys, #find, #note, #toast {
+  color: var(--fg, #222);
+  background: color-mix(in srgb, var(--pg, #fafafa) 72%, transparent);
+  backdrop-filter: blur(24px) saturate(1.4);
+  border: 1px solid color-mix(in srgb, var(--fg, #000) 13%, transparent);
+}
+/* cards carry more text than capsules — a touch more opaque so it stays legible */
+#cfg, #quick, #keys, #note, #toast { background: color-mix(in srgb, var(--pg, #fafafa) 80%, transparent) }
+/* three shadow depths: capsules lie low, menus float, modal cards float highest */
+#hud, #find { box-shadow: 0 1px 3px rgba(0,0,0,.07), 0 4px 16px rgba(0,0,0,.08) }
+#menu, #note { box-shadow: 0 1px 3px rgba(0,0,0,.08), 0 10px 34px rgba(0,0,0,.16) }
+#cfg, #quick, #keys { box-shadow: 0 1px 3px rgba(0,0,0,.08), 0 14px 44px rgba(0,0,0,.2) }
+#menu input::placeholder, #find input::placeholder, #quick input::placeholder
+  { color: color-mix(in srgb, var(--fg, #000) 38%, transparent) }
+/* one field recipe, ahead of the two so their own font and padding still win.
+   The in-place editor is deliberately NOT in here: a panel field wants to look
+   like a field, and that is exactly what the editor must not look like. */
+#note textarea, #cfg input {
+  width: 100%; box-sizing: border-box; font: inherit; color: inherit; outline: none;
+  border-radius: 6px; background: color-mix(in srgb, var(--fg, #000) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fg, #000) 16%, transparent);
+}
+#note textarea:focus, #cfg input:focus
+  { border-color: color-mix(in srgb, var(--fg, #000) 32%, transparent) }
+/* Every control in the chrome is a bare glyph on its panel. Ahead of the
+   individual rules so each still wins its own font/padding; two lists, not one,
+   because the three text inputs must not get cursor: pointer. */
+#hud button, #pick, #side-tabs button, #menu button, #menu input,
+#find input, #find button, #note button, #quick input
+  { border: 0; background: none; color: inherit; font: inherit; outline: none }
+#hud button, #pick, #side-tabs button, #menu button, #find button, #note button
+  { cursor: pointer }
+
+/* one glass capsule: 目录 · 字号 · 主题 */
+#hud { position: fixed; top: 10px; right: 12px; z-index: 50;
+       display: flex; align-items: stretch; overflow: hidden;
+       font: 12px/1 var(--ui);
+       border-radius: 8px;
+       opacity: 0; transition: opacity .25s }
+/* Edit mode changes what a click does — no lightbox, no links — so the one
+   control that turns it off must not be hidden behind a hover. */
+#hud:hover, body.idle-off #hud, body.edit #hud { opacity: 1 }
+#hud button { padding: 0 10px; display: flex; align-items: center }
+#hud button:hover { background: color-mix(in srgb, var(--fg, #000) 8%, transparent) }
+#hud .sep { width: 1px; margin: 6px 0;
+            background: color-mix(in srgb, var(--fg, #000) 13%, transparent) }
+#fs-plus { font-size: 14px }
+#fs-minus { font-size: 10px }
+#pick-wrap { position: relative; display: flex }
+#pick-wrap::after { content: '⌄'; position: absolute; right: 9px; top: 50%;
+                    transform: translateY(-58%); pointer-events: none; opacity: .45; font-size: 11px }
+#pick { appearance: none; padding: 8px 24px 8px 11px }
+#pick:hover { background: color-mix(in srgb, var(--fg, #000) 8%, transparent) }
+/* 设置 needs the Electron shell — hide the gear in plain-browser mode */
+body:not(.electron) :is(#gear, #gear-sep, #edit) { display: none }   /* all need the shell */
+body.edit #edit { background: color-mix(in srgb, var(--fg, #000) 14%, transparent) }
+
+/* --- in-place editing --------------------------------------------------------
+   Edit mode only hints at what is clickable; the page must not reflow when it
+   turns on, or every block would shift under the cursor. */
+/* :not(pre > code): a fence carries the stamp on both the <pre> and its <code>
+   (see render()'s mirror), and painting both doubled the fill inside the box —
+   the <pre> alone covers the whole block, padding included. */
+body.edit #write [data-ls]:hover:not(.editing):not(pre > code) {
+  background: color-mix(in srgb, var(--fg, #000) 5%, transparent);
+  border-radius: 4px;
+  cursor: text;
+}
+/* The editor does not style itself. It is appended INSIDE the block it edits
+   (see editBlock) and inherits everything from it, so editing an <h1> happens
+   at the theme's h1 size and weight, a <pre> stays monospace, a <blockquote>
+   keeps its rule. The old version replaced the block with a bordered 14px
+   monospace box: against notion.css that turned a 35.2px heading into 14px —
+   font family, size, line-height, colour and a border, all changing at once.
+   No theme value is hardcoded here, so a theme switch carries the editor with it. */
+#write .ed {
+  display: block; width: 100%; box-sizing: border-box;
+  margin: 0; padding: 0; border: 0; background: none; outline: none;
+  font: inherit; color: inherit; resize: none; overflow: hidden;
+  field-sizing: content;   /* grows with the text — replaces app.js's autosize() */
+  tab-size: 2;
+}
+/* A direct child of #write is the one block that cannot host a textarea (see
+   editBlock's TABLE branch) — and pipe-aligned source is the one place where
+   monospace is the honest font. The append editor is not here: it gets its own
+   <p> host so new text is typed in the body font, like every other block. */
+#write > .ed { margin: 1em 0; font: 14px/1.7 ui-monospace, Menlo, Consolas, monospace }
+/* The only chrome left: a rule in the left margin saying "this block is open".
+   Drawn with box-shadow so it costs no layout — a border would shift the text. */
+#write .editing { box-shadow: -10px 0 0 -8px color-mix(in srgb, var(--fg, #000) 35%, transparent) }
+/* An <hr> is 1.5px tall with overflow:hidden from the UA sheet, so hosting an
+   editor in one produced a textarea nobody could see that still wrote to disk
+   on blur. Let it become a box for as long as it is open. */
+#write hr.editing { height: auto; overflow: visible; background: none; border: 0 }
+/* A <pre> scrolls its long lines rather than wrapping them; so must its editor,
+   or opening a code block reflows every line and moves the page. */
+#write pre .ed { overflow-x: auto }
+#write #add-block {
+  margin: 1.5em 0 0; padding: 10px 12px; border-radius: 6px; cursor: text;
+  font: 13px/1.6 var(--ui); opacity: .4;
+  border: 1px dashed color-mix(in srgb, var(--fg, #000) 28%, transparent);
+}
+#write #add-block:hover { opacity: .75 }
+
+/* The two rails are one card, mirrored: only the side, the width and the sign
+   of the translate differ. The border stays per-rail — it is one edge, not four. */
+#outline, #ask { position: fixed; top: 0; bottom: 0; box-sizing: border-box;
+                 background: rgba(127,127,127,.07); transition: transform .22s ease }
+#outline { left: 0; width: var(--rail); z-index: 40;
+           overflow-y: auto; padding: 48px 16px;
+           font: 12.5px/1.7 var(--ui);
+           border-right: 1px solid rgba(127,127,127,.15);
+           transform: translateX(-100%) }
+body.outline #outline { transform: none }
+/* border: 0 because a theme's own `a` rule reaches in here — notion-dark gives
+   every link a border-bottom, which drew an underline across the full width of
+   every outline entry and every file row. The rail is chrome, not the page. */
+#outline a { display: block; text-decoration: none; color: inherit; opacity: .55;
+             padding: 2px 0; border: 0; overflow: hidden; text-overflow: ellipsis;
+             white-space: nowrap; cursor: pointer }
+#outline .meta { opacity: .4; font-size: 11px; margin-bottom: 10px }
+#outline a:hover { opacity: 1 }
+#outline a.on { opacity: 1; font-weight: 600 }
+
+/* one sidebar, two panes: the document's outline and the workspace's files.
+   Both are "where am I", so they share the rail instead of fighting for it. */
+#side-tabs { display: flex; margin: 0 0 14px; padding: 2px; border-radius: 7px;
+             background: color-mix(in srgb, var(--fg, #000) 7%, transparent) }
+#side-tabs button { flex: 1; padding: 4px 0; border-radius: 5px; opacity: .5 }
+#side-tabs button.on { opacity: 1; background: var(--pg, #fff) }
+#outline.files #side-toc, #outline:not(.files) #side-files { display: none }
+/* the file pane needs the shell to list anything */
+body:not(.electron) #side-tabs, body:not(.electron) #side-files { display: none }
+/* the tree's rows: <summary> for folders, <a> for files. Depth reads off the
+   guide line down each nested group; every colour comes from the theme's --fg,
+   because a hard-coded grey is invisible on notion-dark. */
+#side-files { outline: none }   /* focused by ⌘B — the .cur row is the visible cursor */
+/* One icon per row, drawn as a CSS mask of an inlined SVG: the fold state is a
+   selector (details[open] > summary), not a branch in treeHtml(), so app.js
+   still emits one element per row and the glyph is currentColor — which is the
+   theme's --fg, so it survives notion-dark without a second rule.
+   Glyphs: Material Symbols Outlined (folder / folder_open / description),
+   weight 400, 24px grid, viewBox 0 -960 960 960.
+   Source: https://github.com/google/material-design-icons — Apache License 2.0. */
+#side-files :is(summary, a)::before { content: ''; display: inline-block; vertical-align: -3px;
+                      width: 15px; height: 15px; margin-right: 7px; opacity: .5;
+                      background: currentColor;
+                      -webkit-mask: var(--ic) center / 15px no-repeat;
+                              mask: var(--ic) center / 15px no-repeat }
+#side-files summary { --ic: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'><path d='M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h240l80 80h320q33 0 56.5 23.5T880-640v400q0 33-23.5 56.5T800-160H160Zm0-80h640v-400H447l-80-80H160v480Z'/></svg>") }
+#side-files details[open] > summary { --ic: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'><path d='M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h240l80 80h320q33 0 56.5 23.5T880-640H447l-80-80H160v480l96-320h684L837-217q-8 26-29.5 41.5T760-160H160Zm84-80h516l72-240H316l-72 240Z'/></svg>") }
+#side-files a { --ic: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960'><path d='M320-240h320v-80H320v80Zm0-160h320v-80H320v80ZM240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v480q0 33-23.5 56.5T760-80H240Zm280-520v-200H240v640h480v-440H520Z'/></svg>") }
+/* the "pick a folder" placeholder is a row but not a file */
+#side-files a:not([data-p])::before { content: none }
+/* font-weight is deliberately 400 here: folders used to be 600, which is how a
+   folder and the open document ended up looking alike. Weight now means exactly
+   one thing — see a.on below. */
+#side-files :is(summary, a) { display: block; list-style: none; cursor: pointer; opacity: .75;
+                      padding: 3px 6px; border-radius: 5px; line-height: 20px;
+                      overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#side-files :is(summary, a):hover { opacity: 1;
+                      background: color-mix(in srgb, var(--fg, #000) 7%, transparent) }
+/* 13px is the parent icon's centre (6px of row padding + half of the 15px icon),
+   so the guide line drops out of the icon above it. 13 + 1 + 6 = 20px per level. */
+#side-files .kids { margin-left: 13px; padding-left: 6px;
+                    border-left: 1px solid color-mix(in srgb, var(--fg, #000) 15%, transparent) }
+/* The keyboard cursor and the open document are different things and have to be
+   legible at the same time: a filled row for where the keys are, weight for what
+   you are reading.
+   AFTER :hover on purpose — equal specificity, so a .cur rule placed first drops
+   the cursor row to the 7% hover fill the moment the mouse crosses it. */
+#side-files .cur { background: color-mix(in srgb, var(--fg, #000) 14%, transparent); opacity: 1 }
+/* tabbed away, the cursor must stop looking like it is still taking keys.
+   :focus-within, not :focus — clicking a <summary> moves DOM focus onto that
+   summary, and the keys still work from there (they bubble to the pane). */
+#side-files:not(:focus-within) .cur { background: color-mix(in srgb, var(--fg, #000) 5%, transparent) }
+/* No left bar: at root depth it was a 2px stub attached to nothing, which is what
+   made the open document look orphaned. It shares the icon column with the root
+   folders now, and weight alone says which one is open.
+   The weight itself comes from `#outline a.on` above — one rule for both panes.
+   A `#side-files a.on { opacity: 1; font-weight: 600 }` copy used to sit here and
+   was dead: measured, deleting it changed nothing, because that rule already wins
+   for every <a> in the rail. */
+#side-files a.on::before { opacity: .9 }
+
+#drop { position: fixed; inset: 0; display: grid; place-content: center; z-index: 60;
+        font: 14px/2 var(--ui); text-align: center;
+        background: rgba(127,127,127,.05); cursor: pointer }
+body.loaded #drop { display: none }
+body.dragging #drop { display: grid; background: rgba(127,127,127,.18) }
+
+/* Electron: traffic lights float over the content, so reserve a drag strip.
+   #hud sits above it and opts out, otherwise the dropdown becomes undraggable. */
+#drag { display: none; position: fixed; top: 0; left: 0; right: 0; height: 32px;
+        z-index: 45; -webkit-app-region: drag }
+body.electron #drag { display: block }
+body.electron #outline { padding-top: 56px }
+#hud { -webkit-app-region: no-drag }
+
+#menu { position: fixed; z-index: 55; display: none; min-width: 200px; padding: 5px;
+        font: 13px/1 var(--ui);
+        border-radius: 10px }
+#menu button { display: block; width: 100%; text-align: left;
+               padding: 8px 13px; border-radius: 6px }
+#menu button:hover { background: color-mix(in srgb, var(--fg, #000) 9%, transparent) }
+#menu input { display: block; width: 100%; box-sizing: border-box; margin: 5px 0 0;
+              padding: 9px 13px 6px;
+              border-top: 1px solid color-mix(in srgb, var(--fg, #000) 10%, transparent) }
+#menu .cut { height: 1px; margin: 5px 8px;
+             background: color-mix(in srgb, var(--fg, #000) 10%, transparent) }
+
+/* find in page (⌘F) — same glass capsule as #hud, tucked below it */
+#find { position: fixed; top: 44px; right: 12px; z-index: 50; display: none;
+        align-items: center; padding: 3px 5px; -webkit-app-region: no-drag;
+        font: 12.5px/1 var(--ui);
+        border-radius: 8px }
+body.find #find { display: flex }
+#find input { width: 168px; padding: 5px 7px }
+#find-count { min-width: 38px; text-align: right; opacity: .5; font-size: 11px;
+              font-variant-numeric: tabular-nums; padding-right: 4px }
+#find button { font: 14px/1 var(--ui); padding: 5px 7px; border-radius: 5px; opacity: .65 }
+#find button:hover { opacity: 1; background: color-mix(in srgb, var(--fg, #000) 8%, transparent) }
+#find-x { font-size: 11px }
+
+/* one-line feedback, bottom center (导出 ✓ etc.) */
+#toast { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%); z-index: 70;
+         padding: 8px 16px; border-radius: 8px; pointer-events: none;
+         font: 12.5px/1 var(--ui);
+         box-shadow: 0 1px 3px rgba(0,0,0,.08), 0 4px 16px rgba(0,0,0,.1);
+         opacity: 0; transition: opacity .25s }
+
+/* annotations — painted with the CSS Custom Highlight API, no DOM surgery.
+   Soft amber, deliberately dimmer than Chromium's bright find-in-page yellow
+   so ⌘F matches stay readable on top of highlighted text. */
+::highlight(anno) { background-color: rgba(255, 180, 60, .24) }
+::highlight(anno-note) { background-color: rgba(255, 180, 60, .24);
+                         text-decoration: underline dotted rgba(255, 150, 40, .85) }
+body.dark ::highlight(anno) { background-color: rgba(255, 190, 90, .2) }
+body.dark ::highlight(anno-note) { background-color: rgba(255, 190, 90, .2);
+                                   text-decoration: underline dotted rgba(255, 190, 90, .7) }
+#note { position: fixed; z-index: 55; display: none; width: 260px; padding: 10px;
+        font: 13px/1.5 var(--ui);
+        border-radius: 10px }
+#note textarea { resize: vertical; padding: 7px 9px }
+#note button { display: block; margin: 7px 0 0; font: 12px var(--ui); opacity: .55;
+               padding: 3px 5px; border-radius: 5px }
+#note button:hover { opacity: 1; background: color-mix(in srgb, var(--fg, #000) 8%, transparent) }
+
+/* three modal cards, one geometry: centered horizontally, hidden until their
+   body class is on. Each keeps only its own top/transform/size/padding below. */
+#cfg, #quick, #keys { position: fixed; z-index: 60; display: none; left: 50%;
+                      border-radius: 12px; box-sizing: border-box; font: 13px/1.6 var(--ui) }
+body.cfg #cfg, body.quick #quick, body.keys #keys { display: block }
+
+#cfg { top: 30%; transform: translate(-50%, -50%); width: 360px; padding: 18px 18px 15px }
+#cfg h4 { margin: 0 0 4px; font: inherit; font-weight: 600 }
+#cfg label { display: block; margin: 10px 0 4px; font-size: 12px; opacity: .6 }
+#cfg input { padding: 7px 10px }
+#cfg p { margin: 9px 0 0; font-size: 12px; opacity: .55 }
+
+/* the cheat sheet (?) — same glass card, two columns so it fits without scrolling */
+#keys { top: 50%; transform: translate(-50%, -50%);
+        width: 620px; max-width: 92vw; max-height: 82vh; overflow-y: auto;
+        padding: 20px 22px }
+#keys h4 { margin: 0 0 14px; font: inherit; font-weight: 600 }
+#keys .cols { columns: 2; column-gap: 26px }
+#keys section { break-inside: avoid; margin: 0 0 14px }
+#keys h5 { margin: 0 0 5px; font: inherit; font-size: 11px; font-weight: 600;
+           text-transform: uppercase; letter-spacing: .06em; opacity: .45 }
+/* `section div`, not `div`: a bare rule also matched .cols itself, turning the
+   multicol container into a flex row and laying every section out side by side */
+#keys section div { display: flex; gap: 10px; align-items: baseline; padding: 1.5px 0 }
+/* The key column is fixed-width so the descriptions line up down the whole
+   column, and nowrap because a wrapped keycap reads as a sentence, not a key.
+   Deliberately NOT monospace: a mono face gives the space and the slash in
+   "j / k / ↑↓" the same advance as a glyph, so every separator opened into a
+   gap — and it has no CJK at all, so 点击图片 fell back to a face that matched
+   nothing around it. The UI font fixes both; right-alignment, not a fixed
+   character width, is what keeps the column tidy. */
+/* 68px: the widest keycap in either language is "Right-click" at 63px. */
+/* background/border/box-shadow: notion.css styles bare <kbd> as a filled keycap
+   and reaches in here — this column is plain text, not a picture of a key. */
+#keys kbd { flex: none; width: 68px; text-align: right; white-space: nowrap; word-spacing: -.08em;
+            font: 500 12px/1.6 var(--ui); opacity: .6;
+            background: none; border: 0; box-shadow: none }
+#keys span { opacity: .85 }
+#keys p { margin: 4px 0 0; font-size: 12px; opacity: .5 }
+
+/* quick open (⌘P) — same glass card language as #cfg */
+#quick { top: 18%; transform: translateX(-50%);
+         width: 480px; max-width: 90vw; overflow: hidden }
+#quick input { width: 100%; box-sizing: border-box; padding: 11px 14px }
+#quick-list { max-height: 320px; overflow-y: auto; padding: 5px;
+              border-top: 1px solid color-mix(in srgb, var(--fg, #000) 10%, transparent) }
+#quick-list:empty { display: none }
+#quick-list div { padding: 7px 10px; border-radius: 6px; cursor: pointer;
+                  overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#quick-list div:hover, #quick-list div.on { background: color-mix(in srgb, var(--fg, #000) 9%, transparent) }
+/* the truncation notice is a label, not a row — never selected, never clickable */
+#quick-list div.note, #quick-list div.note:hover { cursor: default; opacity: .5; background: none }
+#quick-list small { opacity: .5; margin-left: 8px; font-size: 11px }
+
+#ask { right: 0; width: var(--ask); z-index: 44;
+       display: flex; flex-direction: column; overflow: hidden;
+       padding: 52px 24px 20px;
+       font: 14px/1.75 var(--ui);
+       border-left: 1px solid rgba(127,127,127,.15);
+       transform: translateX(100%) }
+body.ask #ask { transform: none }
+body.ask { padding-right: var(--ask) }
+#ask h4 { margin: 0 0 12px; font-size: 12px; opacity: .5; font-weight: 600 }
+/* background/padding-top: notion.css styles bare <blockquote> as a filled card
+   and reaches in here — the quote must stay transparent inside the glass rail. */
+#ask blockquote { margin: 0 0 16px; padding-left: 12px; border-left: 2px solid currentColor;
+                  background: none; padding-top: 0;
+                  opacity: .45; font-size: 13px; max-height: 5.5em; overflow: hidden }
+#ask blockquote:empty { display: none }   /* ⌘J whole-doc asks carry no quote */
+#ask pre { white-space: pre-wrap; word-break: break-word }
+#ask-close { position: absolute; top: 14px; right: 16px; cursor: pointer; opacity: .4 }
+/* Bottom-anchored, the way a conversation reads: with one exchange in a tall
+   rail the old top-aligned body left a screen-high void between the answer and
+   the input. margin-top:auto on the first bubble, NOT justify-content:flex-end
+   — that one makes the top of an overflowing column unreachable by scroll. */
+#ask-body { flex: 1; overflow-y: auto; min-height: 0; display: flex; flex-direction: column }
+#ask-body > .b:first-child { margin-top: auto }
+#ask-quote { flex: none }
+#ask .b { margin: 0 0 14px; flex: none }
+/* Hugs its text and sits on the right. Full-width it read as a grey slab rather
+   than as something someone said. */
+#ask .b.me { max-width: 85%; width: fit-content; margin-left: auto;
+             padding: 7px 11px; border-radius: 12px 12px 3px 12px;
+             background: rgba(127,127,127,.14) }
+#ask .b.tool { font-size: 12px; opacity: .45; margin-bottom: 8px }
+#ask .b > :first-child { margin-top: 0 }
+#ask .b > :last-child { margin-bottom: 0 }
+#ask-foot { flex: none; display: flex; gap: 8px; align-items: center }
+#ask-input { flex: 1; min-width: 0; box-sizing: border-box; margin-top: 12px; padding: 8px 10px;
+             font: inherit; color: inherit; border-radius: 6px; background: transparent;
+             border: 1px solid rgba(127,127,127,.35) }
+/* Stop, not close. Cancelling used to mean losing the panel and the partial
+   answer with it, because the only two doors were the X and Esc. */
+#ask-stop { flex: none; margin-top: 12px; padding: 8px 10px; cursor: pointer;
+            font: inherit; color: inherit; opacity: .55; border-radius: 6px;
+            background: transparent; border: 1px solid rgba(127,127,127,.35) }
+#ask-stop:hover { opacity: 1 }
+/* The waiting bubble. A static ellipsis cannot say whether anything is still
+   alive — a model that thinks for ten seconds looked identical to one that had
+   already died. Three dots, staggered, no layout cost. */
+#ask .b.wait { display: flex; gap: 4px; align-items: center; height: 1.75em }
+#ask .b.wait i { width: 5px; height: 5px; border-radius: 50%; background: currentColor;
+                 opacity: .25; animation: askdot 1.2s infinite ease-in-out }
+#ask .b.wait i:nth-child(2) { animation-delay: .18s }
+#ask .b.wait i:nth-child(3) { animation-delay: .36s }
+@keyframes askdot { 0%, 70%, 100% { opacity: .2 } 35% { opacity: .75 } }
+@media (prefers-reduced-motion: reduce) { #ask .b.wait i { animation: none; opacity: .4 } }
+
+/* image lightbox */
+#lightbox { position: fixed; inset: 0; z-index: 80; display: none; place-content: center;
+            background: rgba(0,0,0,.82); cursor: zoom-out }
+#lightbox img { max-width: 94vw; max-height: 94vh; border-radius: 4px;
+                box-shadow: 0 12px 60px rgba(0,0,0,.5) }
+#write img { cursor: zoom-in }
+
+@media print {
+  /* !important is load-bearing: an open panel is shown either by a
+     higher-specificity rule (body.quick #quick) or by an inline style
+     (#menu, #note, #lightbox), and both outrank a plain display:none. */
+  #bar, #hud, #outline, #drop, #drag, #menu, #ask, #find, #note, #toast, #lightbox,
+  #quick, #cfg, #keys, #add-block { display: none !important }
+  body { padding: 0 !important }   /* undo the outline/ask layout shifts */
+}
+</style>
+
+<div id="drag"></div>
+<div id="bar"></div>
+<nav id="outline">
+  <div id="side-tabs"><button id="tab-toc" class="on"></button><button id="tab-files"></button></div>
+  <div id="side-toc"></div>
+  <!-- tabindex: ⌘B focuses the container, and the keyboard cursor is a class on
+       a row rather than DOM focus (see the tree keys in app.js) -->
+  <div id="side-files" tabindex="-1"></div>
+</nav>
+<!-- all user-facing text is set by applyLang() — the I18N dict is the single source -->
+<div id="hud">
+  <button id="toc">☰</button>
+  <div class="sep"></div>
+  <button id="fs-minus">A</button>
+  <button id="fs-plus">A</button>
+  <div class="sep"></div>
+  <span id="pick-wrap"><select id="pick"></select></span>
+  <div class="sep" id="gear-sep"></div>
+  <button id="edit">✎</button>
+  <button id="gear">⚙</button>
+  <div class="sep"></div>
+  <button id="lang"></button>
+</div>
+<div id="drop"></div>
+
+<div id="find">
+  <input id="find-in" spellcheck="false">
+  <span id="find-count"></span>
+  <button id="find-prev">‹</button>
+  <button id="find-next">›</button>
+  <button id="find-x">✕</button>
+</div>
+<div id="toast"></div>
+
+<div id="menu"></div>
+<div id="note">
+  <textarea id="note-text" rows="3"></textarea>
+  <button id="note-del"></button>
+</div>
+<div id="quick">
+  <input id="quick-in" spellcheck="false">
+  <div id="quick-list"></div>
+</div>
+<div id="keys"><h4></h4><div class="cols"></div><p></p></div>
+<div id="cfg">
+  <h4></h4>
+  <label></label>
+  <input id="cfg-model" spellcheck="false">
+  <label>API Key</label>
+  <input id="cfg-key" type="password">
+  <label>Base URL</label>
+  <input id="cfg-baseurl" spellcheck="false">
+  <p id="cfg-hint"></p>
+</div>
+<aside id="ask">
+  <span id="ask-close">✕</span>
+  <h4 id="ask-title"></h4>
+  <blockquote id="ask-quote"></blockquote>
+  <div id="ask-body"></div>
+  <div id="ask-foot">
+    <input id="ask-input" hidden>
+    <button id="ask-stop" hidden></button>
+  </div>
+</aside>
+
+<div id="write"></div>
+<div id="lightbox"><img alt=""></div>
+
+<script src="Resources/vendor/markdown-it.min.js"></script>
+<script src="Resources/vendor/markdown-it-footnote.min.js"></script>
+<script src="Resources/vendor/markdown-it-task-lists.min.js"></script>
+<script src="Resources/vendor/markdown-it-texmath.js"></script>
+<script src="Resources/vendor/highlight.min.js"></script>
+<script src="Resources/vendor/katex/katex.min.js"></script>
+<!-- mermaid.min.js is 3.4 MB, 87% of the vendor payload and ~95 ms of startup,
+     and most documents have no diagram: app.js injects it on first diagram. -->
+<script src="app.js"></script>
