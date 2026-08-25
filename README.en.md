@@ -13,11 +13,11 @@ it with AI tools.
 
 It has:
 
-- Easy-on-the-eyes, paper-like typography
+- Easy-on-the-eyes, paper-like typography, straight from Typora's themes
 - Vim-ish keys, and neovim-ish fuzzy file search and jumping
 - A small agent, so I can ask questions and take notes while reading
-- A simple chat and notes system
-- A simple what-you-write-is-what-you-get editing system
+- Chat and notes live in the right rail, and highlights export as Markdown
+- What you write is what you get. ⌘E, then click a block and edit its real source
 
 <table>
 <tr>
