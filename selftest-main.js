@@ -1,5 +1,11 @@
 // Shell self-check:  MDREAD_SELFTEST=1 npm start -- test.md
-// Never shipped: package.json `files` is an allowlist, so this file is not in
+//
+// RULE: no backticks in any comment in this file. Most probes are template
+// literals, so a backtick in a comment inside one ends the literal early and
+// the whole file fails to parse with "missing ) after argument list" — an error
+// pointing nowhere near the cause. Rather than tracking which comments sit
+// inside a probe, none of them use backticks. This has bitten seven times.
+// Never shipped: package.json files is an allowlist, so this file is not in
 // the asar — hence main.js hands its internals in instead of us importing.
 const fs = require('node:fs');
 const http = require('node:http');
@@ -9,12 +15,12 @@ const path = require('node:path');
 const { ipcMain } = require('electron');
 
 module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask, external, root }) => {
-  // Mirrors main.js's NOTES line — not handed in, and needed here: `remember`
+  // Mirrors main.js's NOTES line — not handed in, and needed here: remember
   // appends on every run, so without this the user's real notes file grows.
   const NOTES = process.env.MDREAD_NOTES || path.join(os.homedir(), '.mdread-notes.md');
   // The user's ⌘P list, stashed for the run and restored at the end. Main-side,
   // not in the page: RENDER_GONE_RECOVERS crashes the renderer and a page-side
-  // snapshot would die with it. `undefined` until the stash runs, never null:
+  // snapshot would die with it. undefined until the stash runs, never null:
   // null is a real answer (no mdreadRecents key) and cannot mean "never
   // stashed" — restoring on an unset snapshot wipes the user's list.
   let recents0;
@@ -25,7 +31,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
   // here, at the one place they all route through, and the tail's app.exit
   // carries the code out. ponytail: token match over per-leg plumbing — a
   // quoted " false " with spaces would false-positive; none exists, and
-  // `"x":false` has no space.
+  // "x":false has no space.
   let reds = 0;
   const log0 = console.log.bind(console);
   console.log = (...a) => {
@@ -45,7 +51,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
   // Is #toast ACTUALLY on screen — display, visibility and opacity, on the
   // element and its ancestors. textContent alone stays green with the whole
   // error channel switched off.
-  // `transition: none` first, not cosmetic: #toast fades over .25s and an
+  // transition: none first, not cosmetic: #toast fades over .25s and an
   // OCCLUDED window stops advancing transitions, so getComputedStyle reports
   // opacity 0 forever. Cancelling it reads the style, not the occlusion.
   const LIT = `(te => { const was = te.style.transition; te.style.transition = 'none';
@@ -142,11 +148,11 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
     // poisons the next run's baseURL.
     const before = read(CONFIG, '{}');
     // Seed both fields we claim to preserve rather than reading the user's own:
-    // asserting `lang === undefined` holds only on a config that has never had
+    // asserting lang === undefined holds only on a config that has never had
     // a language set, so it went red for the user's settings, not for the app.
     await win.webContents.executeJavaScript(
       `mdread.saveConfig({baseURL:'http://seeded', lang:'zh'})`);
-    // 0644 on purpose: `mode` applies only at creation, so an existing config
+    // 0644 on purpose: mode applies only at creation, so an existing config
     // keeps its old mode and the API key in it stays world-readable.
     fs.chmodSync(CONFIG, 0o644);
     await win.webContents.executeJavaScript(
@@ -159,7 +165,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
     // A corrupt config, driven through the REAL settings card. Four shapes that
     // used to fail silently: a trailing comma (both READMEs invite hand-editing
     // this file), a JSON string, a JSON array, and a file that cannot be
-    // written back. On a string `cfg[k] = v` is a sloppy-mode no-op, so the card
+    // written back. On a string cfg[k] = v is a sloppy-mode no-op, so the card
     // reported success while changing nothing.
     {
       const drive = async () => JSON.parse(await win.webContents.executeJavaScript(`(async () => {
@@ -198,7 +204,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
       console.log('CFG_REFUSES_JUNK ' + JSON.stringify({ legs, good, after }) + ' '
         + (Object.values(legs).every(l => l.saved === 0 && l.kept === 1 && !!l.hint
                                           && l.stillOpen === 1)
-          // the three malformed ones must SAY SO on open; `readonly` is valid
+          // the three malformed ones must SAY SO on open; readonly is valid
           // JSON, so it opens normally and only the save can fail
           && ['{"apiKey":"keep-me",}', '"a string"', '[1,2,3]'].every(k => legs[k].warned === 1)
           && legs.readonly.warned === 0
@@ -287,7 +293,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
           }
           res.writeHead(200, { 'content-type': 'text/event-stream' });
           const sse = d => res.write(`data: ${JSON.stringify({ choices: [{ delta: d }] })}\n\n`);
-          // A tool-call delta with no `index`: required by the spec, omitted by
+          // A tool-call delta with no index: required by the spec, omitted by
           // real providers on a single call. Indexing by undefined sets a named
           // property while .length stays 0, losing the call entirely.
           if (mode === 'noindex') {
@@ -301,7 +307,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
           // recorded off the wire — no key was available for the real endpoint.
           // Both usage spellings are exercised: the prose docs say
           // server_tool_use, the spec says server_tool_use_details. Usage rides
-          // in the LAST chunk before [DONE], whose `choices` is empty.
+          // in the LAST chunk before [DONE], whose choices is empty.
           if (mode === 'websearch' || mode === 'websearch2') {
             sse({ content: 'searched and answered' });
             const key = mode === 'websearch' ? 'server_tool_use' : 'server_tool_use_details';
@@ -374,7 +380,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
             return;
           }
           sse({ content: '半句答案' });
-          // read_document, never `remember`: a kept partial must not write NOTES.
+          // read_document, never remember: a kept partial must not write NOTES.
           sse({ tool_calls: [call(0, 'c1')] });
           setTimeout(() => res.socket?.destroy(), 200);
         });
@@ -382,7 +388,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
       await new Promise(r => srv.listen(0, '127.0.0.1', r));
       // An assistant turn must never reach the provider carrying more tool_calls
       // than the tool results right after it. Counted on the wire, because the
-      // renderer's `convo` is not what the provider sees.
+      // renderer's convo is not what the provider sees.
       const orphans = ms => ms.filter((m, i) => {
         if (!m.tool_calls) return false;
         let n = 0;
@@ -390,14 +396,14 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
         return n !== m.tool_calls.length;
       }).length;
       const roles = ms => ms.map(m => m.role + (m.tool_calls ? '+calls' : '')).join(',');
-      // spread cfg0 so `lang` survives; apiKey is a placeholder so no real key ships
+      // spread cfg0 so lang survives; apiKey is a placeholder so no real key ships
       const setCfg = m => fs.writeFileSync(CONFIG, JSON.stringify({ ...JSON.parse(cfg0),
         apiKey: 'stub', baseURL: `http://127.0.0.1:${srv.address().port}/${m}` }), { mode: 0o600 });
 
-      // Shared renderer prelude. `enter` REFUSES a disabled input: dispatchEvent
+      // Shared renderer prelude. enter REFUSES a disabled input: dispatchEvent
       // runs the handler even where a real keystroke could not reach, so a
       // wedged leg would send against the previous leg's convo instead of being
-      // the no-op a user would see. `reset` keeps a wedged input out of the NEXT
+      // the no-op a user would see. reset keeps a wedged input out of the NEXT
       // leg, and runs from leg()'s finally so a throw cannot skip it.
       const PRE = `
         const ai = document.getElementById('ask-input');
@@ -413,7 +419,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
         const reset = () => { document.body.classList.remove('ask'); convo = [];
           Object.assign(ai, { disabled: false, value: '' }) };
       `;
-      // `sent` counts what actually arrived at the harness server. Reading
+      // sent counts what actually arrived at the harness server. Reading
       // askInput.disabled instead stays green with native.ask() stubbed out and
       // zero requests leaving the renderer.
       const leg = async (m, body) => {
@@ -459,7 +465,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
         return JSON.stringify(r);
       `);
       const reqs = seen.reqs.slice(n0);
-      // the fence's own marker, not the shared "untrusted" wording: `remember`
+      // the fence's own marker, not the shared "untrusted" wording: remember
       // puts a second fence carrying that word into the SYSTEM turn, so a loose
       // match cannot tell accumulation from "there are notes"
       const doc = q => q.messages.filter(m => /当前文档|Current document/.test(m.content || ''));
@@ -479,7 +485,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
       }) + ' ' + (h.sent === 3 && reqs.length === 3 && h.bubbles === 1 && h.answer === 1
         && results.length === 2 && noted
         // ...and the receipt is in the panel and visible. Same verdict as
-        // `noted`: a bubble that renders without the tool firing cannot pass.
+        // noted: a bubble that renders without the tool firing cannot pass.
         && h.noteShown === 1 && h.noteLit === 1 && h.noteInert === 1 && h.preTool === 1
         // read_document handed back the real document and neither tool threw —
         // main turns a throw into a tool-error string and pushes THAT. The fence
@@ -662,7 +668,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
         await idle();
         return JSON.stringify(r);
       `);
-      // `sent === 1` IS the assertion: one attempt, no ladder. A wall clock
+      // sent === 1 IS the assertion: one attempt, no ladder. A wall clock
       // cannot stand in — idle() polls at 100ms and the reading is dominated by
       // IPC scheduling. Count the attempts, do not time them.
       const qz = await leg('refused', `
@@ -679,7 +685,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
           && qz.status0 === 1 && qz.sent === 1));
 
       // A 200 that yields nothing parseable leaves the placeholder bubble
-      // spinning forever. `sent === 1` is half the point: a 200 must not climb
+      // spinning forever. sent === 1 is half the point: a 200 must not climb
       // the retry ladder.
       {
         const CT = { html: 'text/html', jsonfull: 'application/json', nosse: 'text/event-stream' };
@@ -763,7 +769,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
       }
 
       // Twin of EDIT_SAVE_THROW, on the other durable-state await: a rejected
-      // `ask` invoke leaves askInput.disabled true forever, and openPanel()
+      // ask invoke leaves askInput.disabled true forever, and openPanel()
       // returns false while it is — so every later ⌘J does nothing, silently.
       // 'selftest' in the bubble stops a canned "went wrong" passing this.
       {
@@ -801,7 +807,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
 
     // The two renderer-backed agent tools return real content, not errors.
     console.log('TOOL_SEARCH ' + /\d+\|/.test(await TOOLS.search_document.run({ query: 'markdown' })));
-    // Seed an annotation and assert the tool hands that note back: `length > 0`
+    // Seed an annotation and assert the tool hands that note back: length > 0
     // cannot fail, since the "no annotations yet" sentence is also length > 0.
     // Snapshot/restore the key — annotations are per-document localStorage, and
     // one left behind repaints on every later run.
@@ -971,7 +977,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
       for (let i = 0; i < 60; i++) {
         for (let j = 0; j < 20; j++)
           fs.mkdirSync(path.join(wide, 'd' + i, 's' + j), { recursive: true });
-        // One md per top-level directory, so `files` MEANS something: the budget
+        // One md per top-level directory, so files MEANS something: the budget
         // runs out at 1000/21 ≈ 47 whatever order readdir returns, and finding
         // all 60 would mean the walk never stopped.
         fs.writeFileSync(path.join(wide, 'd' + i, 'm.md'), '# m\n');
@@ -1056,7 +1062,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
 
     // The tree's keyboard cursor (⌘B, then j/k/h/l/Enter), driven with real
     // keydown events at the focused element — dispatching at the handler would
-    // miss a regression in what holds focus. Two levels deep, because `h` on a
+    // miss a regression in what holds focus. Two levels deep, because h on a
     // folded row climbs to the PARENT. A fixed temp dir, not mkdtemp: this leg
     // opens a document, and a unique path leaves a new mdreadPos: key per run.
     {
@@ -1489,9 +1495,9 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
       const load = async (f, bytes) => { fs.writeFileSync(f, bytes); open(f); await settle() };
 
       // One edit the way a user makes it: edit mode, click the block, type,
-      // click away. `found` is load-bearing — on drifted fixture text
+      // click away. found is load-bearing — on drifted fixture text
       // editBlock(undefined) throws, the file is untouched, and half the
-      // assertions below read that as a pass. `typed === null` = no typing.
+      // assertions below read that as a pass. typed === null = no typing.
       const uiEdit = async (match, typed) =>
         JSON.parse(await win.webContents.executeJavaScript(`(async () => {
           // no "editing = null" reset: every leg loads a document first and
@@ -1602,8 +1608,8 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
           && !fs.existsSync(real + '.mdread-tmp') && !fs.existsSync(link + '.mdread-tmp')));
       }
 
-      // writeFileSync's `mode` applies only at creation and is umask-masked, so
-      // 0664 landed as 0644. Carry our own umask: under `umask 0` this leg
+      // writeFileSync's mode applies only at creation and is umask-masked, so
+      // 0664 landed as 0644. Carry our own umask: under umask 0 this leg
       // would pass on the unfixed code and prove nothing.
       {
         const um = process.umask(0o022);
@@ -1688,7 +1694,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
           && fs.readFileSync(f, 'utf8') === '# Head\n\nEDITED\n'));
       }
 
-      // `baseline` identifies content, not the file. Two notes holding the same
+      // baseline identifies content, not the file. Two notes holding the same
       // bytes are indistinguishable to it, so main must also refuse when the
       // renderer names a document other than the one main has open.
       {
@@ -1760,7 +1766,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
         const f = F('held.md'), src = '# Head\n\nhold me\n';
         const external = '# Head\n\nfrom another tool\n';
         await load(f, src);
-        // `lit` separately from the text: a message written into an off-screen
+        // lit separately from the text: a message written into an off-screen
         // element is not a message, and a red line must say which half broke.
         const state = () => win.webContents.executeJavaScript(`JSON.stringify({
           ta: document.querySelector('#write textarea.ed')?.value ?? null,
@@ -1785,7 +1791,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
         const msgs = JSON.parse(await win.webContents.executeJavaScript(
           `JSON.stringify({ held: t('editHeld'), conflict: t('saveConflict'), lost: t('editLost') })`));
 
-        // Then try to SAVE. `source` is stale the moment a reload is held, so
+        // Then try to SAVE. source is stale the moment a reload is held, so
         // saveDoc compares the wrong baseline and answers 'conflict' every time.
         // The toast must not promise "your edit is still here" when the only
         // remaining exit destroys it.
@@ -1799,7 +1805,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
 
         // Esc inside the textarea applies what was held and therefore throws the
         // typed text away. show()'s own editLost branch cannot fire (closeEditor
-        // nulls `editing` first), so this path must say so itself.
+        // nulls editing first), so this path must say so itself.
         await clearToast();
         await win.webContents.executeJavaScript(
           `editing?.ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 'ok'`);
@@ -1816,7 +1822,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
             && [during, afterCommit, afterEsc].every(s => s.lit === 1)));
       }
 
-      // `held` must not outlive a save that succeeded. The way in: the file
+      // held must not outlive a save that succeeded. The way in: the file
       // changes while you type and then changes BACK, so the baseline matches
       // again and the same commit goes through. A stale reload surviving that
       // save reverts the view on the next editor close.
@@ -2213,7 +2219,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
 
     // A document must not be able to switch off the app's own UI: every check
     // above that reads #toast is worth only what this leg is worth.
-    // Leg 1, the CSS way: a <style> rule hiding #toast. `style` is in the strip
+    // Leg 1, the CSS way: a <style> rule hiding #toast. style is in the strip
     // list — asserted as BOTH, the element gone from #write and the toast lit,
     // since either half alone is green with the other broken.
     // Leg 2, what stripping cannot reach: an inline style painting a fixed
@@ -2223,9 +2229,9 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
     // which capturePage does from here without CDP. The toast is painted a
     // colour nothing else uses, so a count over its own rectangle means the
     // toast is what is on screen there.
-    // `off` is the reachability control — the same capture with the toast down
+    // off is the reachability control — the same capture with the toast down
     // must read ~0, so a capture that silently stopped working cannot pass by
-    // always reading full. `clean` is the unattacked side.
+    // always reading full. clean is the unattacked side.
     {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdread-hide-'));
       const F = n => path.join(dir, n);
@@ -2274,7 +2280,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
         await wait(1200);
         // The reader's click. Not .click() on the button by id — that passes
         // even if the button never covered anything. elementFromPoint at the
-        // centre of #write is the real path; `opened` says it got the top layer.
+        // centre of #write is the real path; opened says it got the top layer.
         if (name === 'popover') Object.assign(legs, JSON.parse(
           await win.webContents.executeJavaScript(`(() => {
             const r = write.getBoundingClientRect();
@@ -2302,7 +2308,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
       open(path.join(root, 'test.md')); await wait(1200);
       fs.rmSync(dir, { recursive: true, force: true });
       console.log('DOC_CANNOT_HIDE_UI ' + JSON.stringify(legs) + ' '
-        // leg 0: every fixture is the one it claims to be — see `loaded`
+        // leg 0: every fixture is the one it claims to be — see loaded
         + (['clean', 'css', 'overlay', 'popover'].every(n => legs[n].loaded === 1)
           // leg 1: the <style> never reaches the document, AND the toast is lit
           && legs.css.styles === 0 && legs.css.lit === 1
@@ -2343,7 +2349,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
         // (No backticks in this probe. They end the template literal.)
         r.domAgrees = +(write.textContent === was[3]);
         r.lit = ${LIT};
-        // The two symptoms behind the handler. First: `restoring` latching true
+        // The two symptoms behind the handler. First: restoring latching true
         // silently ends scroll-position saving for the session...
         r.restoring = +restoring;
         // ...and the window keeps showing the PREVIOUS document while source and
@@ -2415,7 +2421,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
         + ' ' + recovered + ' in ' + (Date.now() - t0) + 'ms');
     }
 
-    // The history wedge: open-path answering `true` for a file whose read fails
+    // The history wedge: open-path answering true for a file whose read fails
     // leaves navTo set, and only trackHist clears it — which paint() calls only
     // on a document that arrived. Assert the verdict, then assert the keys still
     // work afterwards, which is the part the user feels.
@@ -2426,12 +2432,12 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
       for (const n of ['a.md', 'b.md', 'c.md']) { open(F2(n)); await new Promise(r => setTimeout(r, 700)) }
       // history now: back = [a, b], showing c
       fs.chmodSync(F2('b.md'), 0o000);              // stats fine, reads EACCES
-      // The verdict itself: `true` here was the lie the whole wedge rested on.
+      // The verdict itself: true here was the lie the whole wedge rested on.
       const verdict = await evalIn(`native.openPath(${JSON.stringify(F2('b.md'))})`);
       // ...and now the path the user actually walks. First back lands on the
       // unreadable file and must fail WITHOUT latching; the second must still
       // work. With the old boolean, navTo stayed set and every later ⌘[ was
-      // swallowed by `if (!from.length || navTo) return`.
+      // swallowed by if (!from.length || navTo) return.
       const walk = JSON.parse(await evalIn(`(async () => {
         CMD.back();
         await new Promise(z => setTimeout(z, 900));
@@ -2451,7 +2457,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
       fs.rmSync(dir, { recursive: true, force: true });
     }
 
-    // The payload side of the menu. Every word main.js sends over the `key`
+    // The payload side of the menu. Every word main.js sends over the key
     // channel must resolve to a CMD entry in the renderer — KEYS_PANEL checks
     // the accelerator LABELS, so a mistyped payload was silent at both ends
     // (it used to synthesise a keydown nobody handled). Read from main.js's
@@ -2466,7 +2472,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
     }
 
     // The CSP is the one containment mechanism nothing asserted. The strip
-    // list and `isolation` have DOC_CANNOT_HIDE_UI, the scheme test has
+    // list and isolation have DOC_CANNOT_HIDE_UI, the scheme test has
     // NO_META_NAV and EXTERNAL_SCHEME — but the line that stops a document
     // phoning home (img-src without http/https, connect-src none) was guarded
     // by its own comment and nothing else.
