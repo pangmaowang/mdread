@@ -1,20 +1,21 @@
 # MDRead
 
-**中文** | [English](README.en.md)
+**English** | [中文](README.zh.md)
 
 ![](docs/01-reading.png)
 
-按我个人口味做的 Markdown 阅读器。
+A Markdown reader built to my own taste.
 
-我读得比写得多，一直想要一个阅读体验好、兼顾一点点写的功能、还能接上一些新 AI 能力的
-东西。市面上的要不是订阅制，要不是商业版，还带着一堆我不需要的功能。所以自己设计，
-用 AI 工具写了这个。
+I read a lot more than I write, and I wanted something that reads well, writes a little,
+and can plug into the newer AI things. What's out there is either a subscription or a paid
+product, and comes with a pile of features I don't need. So I designed this one and wrote
+it with AI tools.
 
-- 赏心悦目的类纸质排版
-- 类 vim 的快捷键，和类 neovim 的文件搜索跳转
-- 一个简单的智能体，读的时候能直接提问、做笔记
-- 一个简单的对话和笔记系统
-- 一个所写即所得的写入系统
+- Easy-on-the-eyes, paper-like typography
+- Vim-ish keys, and neovim-ish fuzzy file search and jumping
+- A small agent for asking questions and taking notes while reading
+- A simple chat and notes system
+- A simple what-you-write-is-what-you-get editing system
 
 <table>
 <tr>
@@ -27,19 +28,21 @@
 </tr>
 </table>
 
-按 `?` 看快捷键。
+Press `?` for the shortcuts.
 
-## 装
+## Installing
 
-macOS Apple Silicon，Node 18+：
+macOS Apple Silicon, Node 18+:
 
 ```bash
 npm install && npm run dist
 cp -R dist/mac-arm64/MDRead.app /Applications/
 ```
 
-AI 要自己的 key，菜单「MDRead → 设置…」（`⌘,`）里填。开发时 `npm start -- test.md`。
+The AI needs your own key: "MDRead → Settings…" (`⌘,`). For development,
+`npm start -- test.md`.
 
-## 授权
+## Licence
 
-自己的代码 MIT。第三方库和主题在 `Resources/` 下，各自保留原授权。
+My own code is MIT. Third-party libraries and themes live under `Resources/` and keep
+their own licences.
