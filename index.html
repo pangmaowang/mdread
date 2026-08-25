@@ -22,17 +22,12 @@
 body { background: var(--bg-color, #fdfdfd); color: var(--text-color, #333) }
 </style>
 
-<!-- Typora theme. Every theme targets #write, so they drop in unmodified.
-     The contract a drop-in theme must meet (there is nowhere else to read it):
-     - paint a background and text colour that resolve on body/#write — via
-       --bg-color/--text-color (the shim above) or its own rules. applyTheme()
-       reads the COMPUTED values to colour the chrome (--pg/--fg) and mermaid's
-       themeVariables; a theme that skips them gets browser defaults.
-     - optional --lh: the block rhythm used below mermaid diagrams (falls back
-       to 0.8em, the notion themes' own). Only paper.css declares it today.
-     - know that bare-tag selectors (a, kbd, blockquote) reach into the app's
-       chrome: three shims below (#outline a, #keys kbd, #ask blockquote) undo
-       the collisions found so far, and a new theme may need a fourth. -->
+<!-- Typora themes target #write and drop in unmodified. A theme must:
+     - paint background and colour on body/#write. applyTheme() reads the
+       computed values for the chrome (--pg/--fg) and mermaid's themeVariables.
+     - optionally set --lh, the block rhythm under mermaid diagrams.
+     - expect its bare-tag rules (a, kbd, blockquote) to reach the chrome.
+       Three shims below undo the collisions found so far. -->
 
 <link id="theme-css" rel="stylesheet" href="Resources/themes/paper.css">
 
@@ -43,13 +38,8 @@ body { background: var(--bg-color, #fdfdfd); color: var(--text-color, #333) }
    rule stripes each line). This shim is theme-agnostic on purpose. */
 #write pre { background: rgba(127,127,127,.09); padding: 1em 1.2em;
              border-radius: 6px; overflow-x: auto; line-height: 1.55; position: relative }
-/* Same exception, second case: mermaid renders into a bare <div class="mermaid">
-   that no theme knows about. paper.css's block-margin rule lists p/blockquote/
-   pre/table/ul/ol/figure and uses one-direction margins, so the next block butted
-   straight against the diagram (measured: paper 0px → 26px). notion and
-   notion-dark were already 13px either way — this is a paper-only bug.
-   0.8em is what the notion themes' own block rule uses, so the fallback matches
-   their rhythm rather than inventing one. */
+/* mermaid renders into a bare div no theme styles, so it needs its own block
+   margin. 0.8em fallback matches the notion themes' own rhythm. */
 #write .mermaid { margin: 0 0 var(--lh, 0.8em) }
 /* hover-copy on code blocks — our chrome, same exception as the pre shim */
 #write pre .copy { position: absolute; top: 6px; right: 8px; border: 0; cursor: pointer;
@@ -70,22 +60,16 @@ body { background: var(--bg-color, #fdfdfd); color: var(--text-color, #333) }
 #write pre > code { background: none; border: 0; padding: 0; display: block;
                     font-size: .92em; white-space: pre }
 
-/* --ui: one UI font for all chrome. --rail/--ask: each rail's width is also the
-   padding that keeps the page out from under it — two numbers that must agree. */
+/* Each rail's width doubles as the body padding that keeps the page clear. */
 :root { --ui: -apple-system, "PingFang SC", sans-serif; --rail: 240px; --ask: 400px }
 
 html { scroll-behavior: smooth }
-/* padding, not padding-left: the Ask rail moves padding-right, and a snap there
-   made the text jump a frame ahead of the panel it is making room for. */
+/* padding, not padding-left: the Ask rail animates padding-right too. */
 body { margin: 0; transition: padding .22s ease }
 body.outline { padding-left: var(--rail) }   /* push content, don't cover it */
-/* isolation: the document is untrusted HTML, and ONE inline style attribute —
-   `<div style="position:fixed;inset:0;z-index:2147483647;background:#fff">` —
-   covered the whole window, toast and ⚙ bubbles included. Stripping <style> does
-   not touch that; a stacking context does. #toast/#ask/#lightbox are body-level
-   siblings of #write at z-index 40-80, so nothing painted inside the document
-   can outrank them any more. NOT `contain: layout paint`: it fixes this too but
-   clips overflow, which cuts wide tables and mermaid diagrams. */
+/* isolation: one inline style attribute in an untrusted document can cover the
+   whole window; stripping <style> does not reach it, a stacking context does.
+   Not `contain: layout paint` — that clips wide tables and diagrams. */
 #write { zoom: var(--z, 1); isolation: isolate }
 
 #bar { position: fixed; top: 0; left: 0; height: 2px; background: currentColor;
@@ -127,7 +111,7 @@ body.outline { padding-left: var(--rail) }   /* push content, don't cover it */
 #hud button, #pick, #side-tabs button, #menu button, #find button, #note button
   { cursor: pointer }
 
-/* one glass capsule: 目录 · 字号 · 主题 */
+/* one glass capsule: outline, font size, theme */
 #hud { position: fixed; top: 10px; right: 12px; z-index: 50;
        display: flex; align-items: stretch; overflow: hidden;
        font: 12px/1 var(--ui);
@@ -147,7 +131,7 @@ body.outline { padding-left: var(--rail) }   /* push content, don't cover it */
                     transform: translateY(-58%); pointer-events: none; opacity: .45; font-size: 11px }
 #pick { appearance: none; padding: 8px 24px 8px 11px }
 #pick:hover { background: color-mix(in srgb, var(--fg, #000) 8%, transparent) }
-/* 设置 needs the Electron shell — hide the gear in plain-browser mode */
+/* settings needs the shell — hide the gear in plain-browser mode */
 body:not(.electron) :is(#gear, #gear-sep, #edit) { display: none }   /* all need the shell */
 body.edit #edit { background: color-mix(in srgb, var(--fg, #000) 14%, transparent) }
 
@@ -231,13 +215,10 @@ body:not(.electron) #side-tabs, body:not(.electron) #side-files { display: none 
    guide line down each nested group; every colour comes from the theme's --fg,
    because a hard-coded grey is invisible on notion-dark. */
 #side-files { outline: none }   /* focused by ⌘B — the .cur row is the visible cursor */
-/* One icon per row, drawn as a CSS mask of an inlined SVG: the fold state is a
-   selector (details[open] > summary), not a branch in treeHtml(), so app.js
-   still emits one element per row and the glyph is currentColor — which is the
-   theme's --fg, so it survives notion-dark without a second rule.
-   Glyphs: Material Symbols Outlined (folder / folder_open / description),
-   weight 400, 24px grid, viewBox 0 -960 960 960.
-   Source: https://github.com/google/material-design-icons — Apache License 2.0. */
+/* One icon per row as a CSS mask, so the fold state is a selector rather than
+   a branch in treeHtml() and the glyph inherits currentColor (theme --fg).
+   Material Symbols Outlined, Apache 2.0:
+   https://github.com/google/material-design-icons */
 #side-files :is(summary, a)::before { content: ''; display: inline-block; vertical-align: -3px;
                       width: 15px; height: 15px; margin-right: 7px; opacity: .5;
                       background: currentColor;
@@ -260,23 +241,14 @@ body:not(.electron) #side-tabs, body:not(.electron) #side-files { display: none 
    so the guide line drops out of the icon above it. 13 + 1 + 6 = 20px per level. */
 #side-files .kids { margin-left: 13px; padding-left: 6px;
                     border-left: 1px solid color-mix(in srgb, var(--fg, #000) 15%, transparent) }
-/* The keyboard cursor and the open document are different things and have to be
-   legible at the same time: a filled row for where the keys are, weight for what
-   you are reading.
-   AFTER :hover on purpose — equal specificity, so a .cur rule placed first drops
-   the cursor row to the 7% hover fill the moment the mouse crosses it. */
+/* Fill marks where the keys are, weight marks what is open. After :hover on
+   purpose — equal specificity, so .cur first would lose to the hover fill. */
 #side-files .cur { background: color-mix(in srgb, var(--fg, #000) 14%, transparent); opacity: 1 }
 /* tabbed away, the cursor must stop looking like it is still taking keys.
    :focus-within, not :focus — clicking a <summary> moves DOM focus onto that
    summary, and the keys still work from there (they bubble to the pane). */
 #side-files:not(:focus-within) .cur { background: color-mix(in srgb, var(--fg, #000) 5%, transparent) }
-/* No left bar: at root depth it was a 2px stub attached to nothing, which is what
-   made the open document look orphaned. It shares the icon column with the root
-   folders now, and weight alone says which one is open.
-   The weight itself comes from `#outline a.on` above — one rule for both panes.
-   A `#side-files a.on { opacity: 1; font-weight: 600 }` copy used to sit here and
-   was dead: measured, deleting it changed nothing, because that rule already wins
-   for every <a> in the rail. */
+/* Weight alone says which file is open; the rule comes from #outline a.on. */
 #side-files a.on::before { opacity: .9 }
 
 #drop { position: fixed; inset: 0; display: grid; place-content: center; z-index: 60;
@@ -318,7 +290,7 @@ body.find #find { display: flex }
 #find button:hover { opacity: 1; background: color-mix(in srgb, var(--fg, #000) 8%, transparent) }
 #find-x { font-size: 11px }
 
-/* one-line feedback, bottom center (导出 ✓ etc.) */
+/* one-line feedback, bottom center */
 #toast { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%); z-index: 70;
          padding: 8px 16px; border-radius: 8px; pointer-events: none;
          font: 12.5px/1 var(--ui);
@@ -363,19 +335,13 @@ body.cfg #cfg, body.quick #quick, body.keys #keys { display: block }
 #keys section { break-inside: avoid; margin: 0 0 14px }
 #keys h5 { margin: 0 0 5px; font: inherit; font-size: 11px; font-weight: 600;
            text-transform: uppercase; letter-spacing: .06em; opacity: .45 }
-/* `section div`, not `div`: a bare rule also matched .cols itself, turning the
-   multicol container into a flex row and laying every section out side by side */
+/* `section div`, not `div`: a bare rule also matches .cols and lays every
+   section out side by side. */
 #keys section div { display: flex; gap: 10px; align-items: baseline; padding: 1.5px 0 }
-/* The key column is fixed-width so the descriptions line up down the whole
-   column, and nowrap because a wrapped keycap reads as a sentence, not a key.
-   Deliberately NOT monospace: a mono face gives the space and the slash in
-   "j / k / ↑↓" the same advance as a glyph, so every separator opened into a
-   gap — and it has no CJK at all, so 点击图片 fell back to a face that matched
-   nothing around it. The UI font fixes both; right-alignment, not a fixed
-   character width, is what keeps the column tidy. */
-/* 68px: the widest keycap in either language is "Right-click" at 63px. */
-/* background/border/box-shadow: notion.css styles bare <kbd> as a filled keycap
-   and reaches in here — this column is plain text, not a picture of a key. */
+/* Fixed-width key column so descriptions line up; nowrap because a wrapped
+   keycap reads as a sentence. Not monospace: it has no CJK, and it gives the
+   separators in "j / k" the same advance as a glyph. 68px fits the widest cap.
+   background/border reset because notion.css draws bare <kbd> as a keycap. */
 #keys kbd { flex: none; width: 68px; text-align: right; white-space: nowrap; word-spacing: -.08em;
             font: 500 12px/1.6 var(--ui); opacity: .6;
             background: none; border: 0; box-shadow: none }
@@ -413,10 +379,8 @@ body.ask { padding-right: var(--ask) }
 #ask blockquote:empty { display: none }   /* ⌘J whole-doc asks carry no quote */
 #ask pre { white-space: pre-wrap; word-break: break-word }
 #ask-close { position: absolute; top: 14px; right: 16px; cursor: pointer; opacity: .4 }
-/* Bottom-anchored, the way a conversation reads: with one exchange in a tall
-   rail the old top-aligned body left a screen-high void between the answer and
-   the input. margin-top:auto on the first bubble, NOT justify-content:flex-end
-   — that one makes the top of an overflowing column unreachable by scroll. */
+/* margin-top:auto on the first bubble, not justify-content:flex-end — that
+   makes the top of an overflowing column unreachable by scroll. */
 #ask-body { flex: 1; overflow-y: auto; min-height: 0; display: flex; flex-direction: column }
 #ask-body > .b:first-child { margin-top: auto }
 #ask-quote { flex: none }

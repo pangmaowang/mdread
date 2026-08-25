@@ -2,9 +2,8 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('mdread', {
   onOpen: cb => ipcRenderer.on('open', (_, d) => cb(d)),
-  // Main's one way to speak. Send-only, main→renderer: a read or an open can
-  // fail at four entry points the renderer cannot see (argv, dock, Open Recent,
-  // the file watcher), and every one of them used to fail in total silence.
+  // Main's one way to speak. Send-only: reads and opens can fail at entry
+  // points the renderer never sees (argv, dock, Open Recent, the watcher).
   onToast: cb => ipcRenderer.on('toast', (_, m) => cb(m)),
   onKey: cb => ipcRenderer.on('key', (_, k) => cb(k)),
   pick: () => ipcRenderer.invoke('pick'),
@@ -23,9 +22,8 @@ contextBridge.exposeInMainWorld('mdread', {
   ask: history => ipcRenderer.invoke('ask', history),
   askCancel: () => ipcRenderer.send('ask-cancel'),
   saveConfig: c => ipcRenderer.invoke('save-config', c),
-  // Which language the UI is in. Separate from saveConfig({lang}) on purpose:
-  // that one persists and can be REFUSED (corrupt or unwritable config), and the
-  // menu bar must follow the UI either way. Send-only, nothing to wait for.
+  // Separate from saveConfig({lang}): that one persists and can be refused
+  // (corrupt or unwritable config), and the menu bar must follow the UI anyway.
   setLang: l => ipcRenderer.send('lang', l),
   configInfo: () => ipcRenderer.invoke('config-info'),
   onChunk: cb => ipcRenderer.on('ask-chunk', (_, text) => cb(text)),

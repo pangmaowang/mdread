@@ -1,31 +1,26 @@
 // Regenerate docs/*.png:  electron tools/shot.js
-// Not part of the app — package.json `files` is an allowlist, so nothing under
-// tools/ reaches the asar. Browser mode can't stand in for this: `body:not(.electron)`
-// hides the ⚙ and ✎, which is exactly what these shots have to show.
+// Not shipped: build.files is an allowlist. Must run in Electron, not a
+// browser — body:not(.electron) hides the ⚙ and ✎ these shots need.
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs'), path = require('node:path');
 
 const root = path.join(__dirname, '..');
-// demo.md, not test.md: the screenshots are the repo's shop window and its
-// readers are English-speaking, while test.md is a CJK typography fixture the
-// self-check also depends on. Same block types, so every shot still shows what
-// it is meant to show.
+// demo.md, not test.md: these are the repo's English-facing screenshots,
+// and test.md is a CJK fixture the self-check depends on.
 const src = JSON.stringify(fs.readFileSync(path.join(__dirname, 'demo.md'), 'utf8'));
 
-// A make-believe workspace for the Files shot. The repo itself will not do — its
-// md files all sit at top level, so nothing would nest.
-// Nothing is written to disk and buildTree() is not called: `electron tools/shot.js`
-// makes THIS file the main process, so none of main.js's ipcMain handlers exist
-// and native.listTree() would never resolve. The paths go straight into the same
-// groupTree/treeHtml pair buildTree() renders, so the DOM is the real one.
+// A fake workspace for the Files shot — the repo's own md files are all at
+// top level and would not nest. Nothing touches disk: this file is the main
+// process, so none of main.js's handlers exist and listTree would never
+// resolve. The paths feed the real groupTree/treeHtml pair.
 const ws = '/Users/reader/notebook';
 const tree = JSON.stringify([
   'the-shape-of-a-reader.md', 'drafts/on-reading-tools.md',
   'notes/2026/february.md', 'notes/2026/january.md', 'notes/scratch.md',
   'reading/books.md', 'reading/log.md',
 ].map(p => ws + '/' + p));
-// name → JS run in the page after the document renders. `idle-off` is the `h`
-// pin: the HUD is hover-only, so without it every shot loses the top-right rail.
+// name -> JS run in the page after render. idle-off pins the HUD, which is
+// otherwise hover-only and would be missing from every shot.
 const SHOTS = {
   '01-reading': `document.body.classList.add('idle-off')`,
   '03-ask-menu': `document.body.classList.add('idle-off');

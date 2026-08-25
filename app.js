@@ -1,24 +1,15 @@
 // --- the net ------------------------------------------------------------------
-// Must be the first thing in this file. The failure it catches, measured as
-// complete silence: a vendor script that did not load aborts this script at the
-// `md = markdownit(...)` line, leaving a blank window with not even a drop hint
-// (applyLang never ran). It is also the backstop for anything thrown from a
-// listener or a timer. A throw inside render() is NOT left to it any more —
-// show() catches that one itself, because the state it leaves behind (old
-// document on screen, new `source` underneath, `restoring` latched) outlives a
-// toast and needs a sticky message, not a 1.6-second one.
-// Function declarations are hoisted at script instantiation, so `fatal` exists
-// even when execution never reaches this line. The CSP is script-src 'self', so
-// an inline <script> in the head is not an option, and a preload/isolated-world
-// listener does not see page errors (measured: registered one in a real isolated
-// world, threw and rejected in the main world, caught nothing). Here is the only
-// place this works.
+// First thing in the file: a vendor script that failed to load aborts this one at
+// `md = markdownit(...)`, leaving a blank window with no drop hint. Also the
+// backstop for listeners and timers. render() throws are NOT left to it — show()
+// catches those itself and needs a sticky message.
+// Function declarations hoist, so `fatal` exists even if execution never gets
+// here. CSP is script-src 'self' (no inline <script>), and a preload listener
+// does not see page errors, so this is the only place that works.
 function fatal(m) { const d = document.getElementById('drop');
-  // Both `toast` and `fatal` are function declarations, so hoisting is not what
-  // makes the boot path special. `toastT` is: it is a `let` far below, and after
-  // an aborted script it is still in TDZ, so toast()'s clearTimeout(toastT)
-  // throws — AFTER el.textContent = msg has already run, on an element the CSS
-  // keeps at opacity 0. A message written and never shown. Hence #drop here.
+  // #drop, not toast(): `toastT` is a `let` far below, still in TDZ after an
+  // aborted script, so toast() throws on clearTimeout — after writing the text
+  // to an element CSS keeps at opacity 0. Written and never shown.
   if (document.body.classList.contains('loaded')) toast(m); else d.textContent = m }
 addEventListener('error', e => fatal('⚠ ' + (e.message || e.type)));
 addEventListener('unhandledrejection', e => fatal('⚠ ' + (e.reason?.message || e.reason)));
@@ -197,16 +188,11 @@ function applyTheme() {
   // chrome (context menu etc.) borrows the page's colors via these two vars
   document.documentElement.style.setProperty('--pg', bg);
   document.documentElement.style.setProperty('--fg', cs.color);
-  // mermaid may not be loaded yet (it arrives with the first diagram) — the
-  // loader below re-runs applyTheme once it is, so a late arrival still matches.
-  // diagramPadding: 0 — mermaid inflates a flowchart's viewBox by 8px on every
-  // side, so the first box sat 8px right of the text column it should line up
-  // with (measured: first-ink offset 8px → 0.02px on paper, 0 on notion).
-  // ponytail: per-diagram-type on purpose. It does NOT generalise — with the fix
-  // applied the same offset is sequence 50, pie 39, er/gitGraph/class/state 8,
-  // journey 10.8, gantt 0. Flowcharts are what these documents contain; zeroing
-  // the other eight is config surface for types nobody writes here. Add the
-  // matching key if one of them ever shows up.
+  // mermaid may not be loaded yet; the loader re-runs applyTheme when it is.
+  // diagramPadding: 0 because mermaid inflates a flowchart viewBox by 8px a side,
+  // pushing the first box out of the text column.
+  // ponytail: flowchart only. The offset differs per diagram type (sequence 50,
+  // pie 39, journey 10.8); add a key if one of those ever shows up.
   window.mermaid?.initialize({ startOnLoad: false, theme: 'base', flowchart: { diagramPadding: 0 }, themeVariables: {
     background: bg, fontFamily: cs.fontFamily,
     primaryColor: bg, secondaryColor: bg, tertiaryColor: bg,
@@ -214,11 +200,9 @@ function applyTheme() {
     lineColor: cs.color, edgeLabelBackground: bg,
   } });
 }
-// Skipped while a block is open: show() drops the open editor (it has to — see
-// the orphan comment there), so switching theme, or Auto flipping when macOS
-// goes dark, threw away whatever you had just typed. The stylesheet swap lands
-// on its own; the re-render only recolors mermaid and redoes the image rewrite,
-// both of which can wait for the next render.
+// Skipped while a block is open: show() drops the open editor, so a theme switch
+// (or Auto flipping at dusk) would throw away what you typed. The stylesheet swap
+// lands anyway; the re-render only recolors mermaid and redoes the image rewrite.
 themeLink.onload = () => { applyTheme(); if (source && !editing) show(source, { ...ctx, keepScroll: true }) };
 const sysDark = matchMedia('(prefers-color-scheme: dark)');
 function setTheme(f) {
@@ -232,11 +216,9 @@ function setTheme(f) {
   pick.value = f;
   localStorage.mdreadTheme = f;
 }
-// mermaid is 87% of the vendor payload and ~95 ms of startup, spent on every
-// open even though most documents have no diagram — so it arrives with the
-// first one. This must never reject: render() awaits it, and a rejection there
-// aborts show(), leaving `restoring` true and the drop overlay over the
-// document. onerror resolves too; applyTheme then simply stays a no-op.
+// mermaid is 87% of the vendor payload and ~95ms of startup, so it arrives with
+// the first diagram. This must never reject: render() awaits it, and a rejection
+// aborts show(). onerror resolves too.
 let mermaidP;
 const loadMermaid = () => mermaidP ??= new Promise(done => Object.assign(
   document.head.appendChild(document.createElement('script')),
@@ -276,9 +258,8 @@ const md = window.markdownit({
   .use(window.markdownitTaskLists, { label: true })
   .use(texmath, { engine: katex, delimiters: 'dollars' });
 
-// Stamp every top-level block with the source lines it came from, so clicking a
-// paragraph can find its markdown again. Line numbers are relative to what was
-// rendered — see fmLines, which frontmatter shifts them by.
+// Stamp every top-level block with its source lines, so clicking a paragraph can
+// find its markdown. Numbers are relative to the rendered body; see fmLines.
 md.core.ruler.push('src_lines', state => {
   for (const tok of state.tokens)
     if (tok.map && tok.level === 0) {
@@ -294,10 +275,9 @@ const mdChat = window.markdownit({ linkify: true, highlight: md.options.highligh
 // treeHtml's data-p/data-d), not just text nodes.
 const esc = s => s.replace(/[<&"]/g, c => ({ '<': '&lt;', '&': '&amp;', '"': '&quot;' }[c]));
 
-// One entry per line, terminator attached. The alternation is markdown-it's own
-// (\r\n?|\n), so these indices are exactly token.map's — split('\n') is not, and
-// a lone CR silently slid every data-ls past its block. The trailing zero-length
-// match is always present, hence slice(0, -1).
+// One entry per line, terminator attached. The alternation is markdown-it's own,
+// so these indices are exactly token.map's — split('\n') is not, and a lone CR
+// slides every data-ls past its block. slice(0,-1) drops the zero-length tail.
 const lines = s => s.match(/[^\r\n]*(?:\r\n|\r|\n|$)/g).slice(0, -1);
 const term = l => /\r\n|\r|\n/.exec(l ?? '')?.[0] ?? '';
 
@@ -343,27 +323,18 @@ async function render() {
     return kv ? `<span>${esc(kv[1])}</span><span>${esc(kv[2])}</span>`
               : `<span></span><span>${esc(l)}</span>`;
   }).join('')}</div>` : '') + md.render(body);
-  // `style` joined the strip list for a reason of its own: one
-  // `<style>#toast{display:none!important}</style>` in a document switched off
-  // the app's entire feedback channel — the toast measured `lit: 0` while its
-  // text was being set, and the same selector aimed at `.b.tool` erases the
-  // `⚙` tool bubbles. Cost: documents lose embedded CSS. Rare in markdown, and
-  // the look of the page comes from the theme picker anyway.
-  // Stripping alone is only half of it — an inline `style` attribute needs no
-  // <style> element to cover the window. See `#write { isolation: isolate }`.
-  // And `isolation` is only half of THAT: an open [popover] is painted in the
-  // browser's top layer, above every stacking context there is, so it covers
-  // the whole window including the ⚙ receipts — no JS needed, `popovertarget`
-  // is declarative and CSP does not touch it. `popover="manual"` does not even
-  // light-dismiss. Measured with capturePage; see DOC_CANNOT_HIDE_UI's popover
-  // leg. Markdown has no legitimate use for one, so it goes with the rest.
+  // Three separate covers, hence three entries. `<style>` can switch off the
+  // app's whole feedback channel with one `#toast{display:none}`. An inline
+  // `style` attribute needs no <style> element at all — that one is handled by
+  // `#write { isolation: isolate }`. And `[popover]` paints in the browser's top
+  // layer, above every stacking context, declaratively and untouched by CSP.
+  // Cost: documents lose embedded CSS, which the theme picker supplies anyway.
   tpl.content.querySelectorAll('meta,base,link,style,[popover]').forEach(e => e.remove());
   write.replaceChildren(tpl.content);
 
-  // A fence stamps its <code>, but a click can land on the <pre>'s own padding
-  // — and the copy button is the <pre>'s child. Mirror the stamp onto the <pre>
-  // so closest('[data-ls]') finds the block from anywhere inside it. (The open
-  // editor leans on this too: emptying the host deletes the <code>.)
+  // A fence stamps its <code>, but clicks land on the <pre>'s padding and the
+  // copy button is the <pre>'s child. Mirror the stamp so closest() finds the
+  // block from anywhere inside it; the open editor leans on this too.
   write.querySelectorAll('pre > code[data-ls]').forEach(c =>
     Object.assign(c.closest('pre').dataset, { ls: c.dataset.ls, le: c.dataset.le }));
 
@@ -393,17 +364,10 @@ async function render() {
     if (c.dataset.ls) { d.dataset.ls = c.dataset.ls; d.dataset.le = c.dataset.le }
     c.closest('pre').replaceWith(d);
   });
-  // a broken diagram — or a mermaid that never loaded — must not take the whole
-  // document down with it; the blocks just stay as text.
-  // KNOWN COST, unfixed: every diagram is re-rendered from scratch on every
-  // re-render — theme switch, file-watcher reload, ⌘E commit — at ~14ms each.
-  // A 366KB document with 30 diagrams takes 517ms to show against 83ms for the
-  // same bytes without them, which is over every perceptibility threshold, and
-  // the watcher path means it repeats on each external save. The fix is a cache
-  // keyed by diagram source, but it has to be invalidated on theme change
-  // (applyTheme re-initialize()s mermaid with new themeVariables) and it leans
-  // on mermaid's data-processed to skip re-running — worth doing deliberately,
-  // not as a footnote to something else.
+  // A broken diagram must not take the document down; blocks stay as text.
+  // KNOWN COST: every diagram re-renders on every re-render at ~14ms each — 30
+  // diagrams cost 517ms against 83ms without. A source-keyed cache would fix it
+  // but must invalidate on theme change, which re-initializes mermaid.
   if (blocks.length) await loadMermaid()
     .then(() => window.mermaid?.run({ querySelector: '.mermaid' })).catch(() => {});
 
@@ -464,59 +428,42 @@ async function show(text, opts = {}) {
 }
 
 async function paint(text, opts = {}) {
-  // Which document is active is these three together: the text the AI tools
-  // read, the identity every save is checked against, and the offset every
-  // data-ls maps through. They used to be switched to the incoming document
-  // BEFORE the render that can throw, so a document that failed to render left
-  // the screen showing the old one while `source`/`ctx` named the new one —
-  // the AI answered about a file the user could not see, and an edit would have
-  // been checked against the wrong identity. Activation is now committed only
-  // once the render has survived; the catch below puts all three back.
+  // Activation is these three together: the text the AI tools read, the identity
+  // saves are checked against, and the offset data-ls maps through. Committed
+  // only once the render survives — the catch below puts all three back, so the
+  // screen and the app's answer to "which document is this" cannot disagree.
   const src0 = source, ctx0 = ctx, fm0 = fmLines;
   source = text;
   ctx = opts;
-  // A note popup still open belongs to the outgoing document: its `a` object is
-  // about to be replaced by the reload below, and typing into an orphan writes
-  // nowhere. Close it before anything else.
+  // A note popup belongs to the outgoing document; typing into an orphan writes
+  // nowhere.
   closeNote();
-  // And the lightbox, which used to survive a document swap — it kept showing
-  // the OUTGOING document's image over the incoming one, and only Esc closed it.
-  // Harmless-looking until the revoke above: in browser mode that src is now
-  // dead, so what stays on screen is a full-window BROKEN image.
+  // Same for the lightbox: it would otherwise show the outgoing document's image
+  // over the incoming one, and in browser mode that src is about to be revoked.
   lightbox.style.display = 'none';
-  // Same for an open editor, and worse: render() detaches the textarea without
-  // Chromium firing blur, so ta.onblur → commitEdit never runs and `editing`
-  // keeps the OUTGOING document's line range. The next editBlock() commits it —
-  // into whatever file is open by then. Drop it here, loudly if text was typed.
+  // And the editor: render() detaches the textarea without firing blur, so
+  // commitEdit never runs and `editing` keeps the outgoing line range — the next
+  // editBlock would commit it into whatever file is open by then.
   if (editing) {
     if (editing.ta.value !== editing.before) toast(t('editLost'));
     editing = null;
   }
-  // Read the target scroll position NOW, and stop the scroll listener from
-  // writing until we've used it: render() awaits (mermaid, katex), and the
-  // shrinking page fires clamp events that would otherwise store the OUTGOING
-  // document's offset under this document's key.
+  // Read the target position before render() awaits: the shrinking page fires
+  // clamp events that would store the outgoing offset under this document's key.
   const wantPos = opts.keepScroll ? null : +localStorage.getItem('mdreadPos:' + fileKey()) || 0;
   restoring = true;
   try { await render() }
   catch (e) {
-    // Roll the activation back, so the app's answer to "which document is
-    // this?" matches what is on the screen. Without this the toast below was
-    // only half true — it said the previous document is still shown, while
-    // every non-visual consumer had already moved to the new one, and that
-    // never healed. Sticky for the same reason: a state that does not repair
-    // itself in 1.6 seconds needs a message that does not vanish either.
+    // Sticky: a state that does not repair itself in 1.6 seconds needs a message
+    // that does not vanish either.
     source = src0; ctx = ctx0; fmLines = fm0;
     toast('⚠ ' + t('renderBroken') + ' ' + (e?.message || e), true);
     return;
   }
-  // Committed. Only now is it safe to drop the outgoing document's blob URLs:
-  // revoking before the render meant a failed one rolled back to a document
-  // whose images had already been freed. Browser mode only — the Electron build
-  // never makes any (native.pathFor short-circuits load()). The identity test is
-  // load-bearing: the three re-render paths (theme switch, history, edit commit)
-  // spread ctx into a NEW object while keeping the SAME Map, so revoking on
-  // every show() would kill the URLs this document is about to reuse. See CTX_BLOBS.
+  // Committed, so the outgoing document's blob URLs can go. Browser mode only.
+  // The identity test is load-bearing: the re-render paths spread ctx into a NEW
+  // object around the SAME Map, so revoking every time would kill URLs this
+  // document is about to reuse. See CTX_BLOBS.
   if (ctx0.imgs && ctx0.imgs !== opts.imgs) ctx0.imgs.forEach(URL.revokeObjectURL);
 
   // Relative <img> resolves against index.html, not the document. Repoint it at
@@ -583,14 +530,11 @@ const input = Object.assign(document.createElement('input'),
 input.onchange = () => load(input.files);
 
 // --- Electron ---------------------------------------------------------------
-// The traffic is not all through window.mdread: the main process's AI tools
-// (read_document / search_document / read_annotations, plus docContext) read
-// the page through the __mdread getters below — rename `source`/`annos`/`ctx`
-// and only the getters move; the evaluation strings in main.js keep working.
-// The self-check has no such seam: it drives renderer internals BY NAME with
-// executeJavaScript strings, and a hand-kept list of those names here had
-// drifted by eleven entries when last checked — so no list. Before renaming
-// ANY module-level binding in this file, grep selftest-main.js for it.
+// The main process's AI tools read the page through the __mdread getters below,
+// so renaming source/annos/ctx only moves a getter.
+// The self-check has no such seam: it drives renderer internals BY NAME inside
+// executeJavaScript strings. Before renaming ANY module-level binding in this
+// file, grep selftest-main.js for it.
 const native = window.mdread;
 // ponytail: getters, not copies — main must read live state, not a snapshot.
 window.__mdread = {
@@ -600,13 +544,10 @@ window.__mdread = {
 };
 if (native) {
   document.body.classList.add('electron');
-  // The only caller that arrives with external content. A live re-read while the
-  // editor is dirty used to discard what was typed, unrecoverably (measured:
-  // 900ms after an external write the textarea was gone and the toast said
-  // "Unsaved edit discarded"). Hold it instead and apply it when the editor
-  // closes — see closeEditor(). `keepScroll` is the discriminator: true is a
-  // re-read of the SAME file, false is the user opening a different document,
-  // and their own request still wins.
+  // A live re-read while the editor is dirty would discard what was typed, so
+  // hold it and apply it when the editor closes (see closeEditor). keepScroll is
+  // the discriminator: true is a re-read of the same file, false is the user
+  // opening a different one, and their own request wins.
   native.onOpen(d => {
     if (d.keepScroll && editing && editing.ta.value !== editing.before) { held = d; return toast(t('editHeld')) }
     held = null;
@@ -620,10 +561,9 @@ if (native) {
 document.getElementById('drop').onclick = () => native ? native.pick() : input.click();
 
 // --- annotations: highlight + note ---------------------------------------------
-// Anchor = exact text + which occurrence, measured against #write's text nodes.
-// Painted with the CSS Custom Highlight API — no DOM surgery, so re-renders
-// (theme switch, live file reload) just repaint. If an edit removes the text,
-// the annotation stops painting but the data stays; it returns with the text.
+// Anchor = exact text + which occurrence, over #write's text nodes. Painted with
+// the CSS Custom Highlight API, so re-renders just repaint. Editing the text away
+// stops the painting but keeps the data; it returns with the text.
 let annos = [], annoRanges = [], selRange = null;
 // the trailing-slash strip is for a document at the filesystem root: dir '/'
 // yielded '//a.md', which matches no tree row and poisons the anno/scroll keys
@@ -665,11 +605,9 @@ function paintAnnos() {
 
 // turn the current (or right-click-captured) selection into an annotation
 function annotate(note) {
-  // An open editor has emptied its block, so textNodes() below is missing that
-  // block's text and every occurrence after it counts one too few. The
-  // highlight lands on the wrong copy of the phrase — and `occ` goes to
-  // localStorage, so it is wrong for good. Select-then-annotate stays reachable
-  // in edit mode because the click handler bows out on a non-empty selection.
+  // An open editor has emptied its block, so textNodes() misses that text and
+  // every occurrence after it counts one too few — and `occ` goes to
+  // localStorage, so a wrong one is wrong for good.
   if (editing) return;
   const range = selRange || (getSelection().rangeCount ? getSelection().getRangeAt(0) : null);
   selRange = null;
@@ -758,25 +696,19 @@ let editing = null;   // { ta, ls, le, before, append? } while a block is open
 // closes. See onOpen above and closeEditor below.
 let held = null;
 
-// Put the block back — or apply a reload we held while it was open.
-// Applying a held reload REPLACES the document, so anything typed into the
-// textarea goes with it. That used to happen in total silence: show()'s own
-// `editLost` branch is skipped because `editing` is nulled first, so the net
-// effect was round 1's instant discard, delayed, with a reassuring message in
-// the middle. There is nowhere to put the text — say so instead of pretending.
+// Put the block back, or apply a reload held while it was open. Applying one
+// REPLACES the document and takes the typed text with it; show()'s own editLost
+// branch is skipped because `editing` is nulled first, so say it here.
 function closeEditor() {
   const ed = editing;
   editing = null;
   const d = held;
   held = null;
   if (d && ed && ed.ta.value !== ed.before) toast(t('editLost'));
-  // Tracked like a commit. This re-render has the same window doCommit's does —
-  // `editing` is already null while show() is still working — and Escape is the
-  // one caller that does not await it. A click landing in that window opened an
-  // editor, and the still-suspended show() then reached paintAdd() with
-  // `editing` set and skipped it: the "add something here" line disappeared for
-  // the rest of the session. Resolving to a zero delta keeps the joining click
-  // able to find the block it aimed at.
+  // Tracked like a commit: this re-render has the same window doCommit's does —
+  // `editing` is null while show() is still working — and Escape is the one
+  // caller that does not await it. A zero delta keeps a joining click able to
+  // find the block it aimed at.
   return committing = (d ? show(d.text, d) : show(source, { ...ctx, keepScroll: true }))
     .then(() => ({ ls: Infinity, delta: 0 }))
     .finally(() => { committing = null });
@@ -843,16 +775,13 @@ function spliceRange(ls, le, text, src = source) {
   return all.join('');
 }
 
-// The editor grows with its text via `field-sizing: content` (see #write .ed)
-// — no oninput measuring pass, and no reflow flicker. rows defaults to 2, and
-// field-sizing treats that as the MINIMUM, so a one-line heading opened two
-// lines tall and pushed the rest of the page down. One line, then grow.
+// Grows with its text via `field-sizing: content` — no measuring pass. rows
+// defaults to 2 and field-sizing treats that as a MINIMUM, so it must be 1.
 function makeEditor(value) {
   const ta = document.createElement('textarea');
   ta.className = 'ed';
   ta.rows = 1;
-  // Every other field in the app sets this in the markup. Red squiggles under
-  // ## and ](url) are pure "you are typing into a form".
+  // Red squiggles under ## and ](url) read as "you are typing into a form".
   ta.spellcheck = false;
   ta.value = value;
   // catch: nothing awaits this one, so a rejection from the re-render it
@@ -869,10 +798,9 @@ function makeEditor(value) {
       e.preventDefault();
       ta.blur();
     } else if (e.key === 'Tab') {
-      // Tab used to move focus out, which fires blur, which commits and writes
-      // the file — indenting a fenced block saved it instead. execCommand is
-      // deprecated but it is the only insert that keeps the textarea's native
-      // undo stack, so ⌘Z still walks back through what you typed.
+      // Tab would move focus out, which blurs, which commits and writes the
+      // file. execCommand is deprecated but is the only insert that keeps the
+      // textarea's native undo stack, so ⌘Z still works.
       e.preventDefault();
       document.execCommand('insertText', false, '  ');
     }
@@ -897,28 +825,19 @@ function editBlock(el, at) {
   const ta = makeEditor(value);
   // a fence stamps its <code>; the element that owns the block is the <pre>
   const host = el.tagName === 'CODE' ? el.closest('pre') : el;
-  // Emptied and reused rather than replaced: everything the theme gives this
-  // element — size, weight, colour, margins, a blockquote's rule, a pre's
-  // background — keeps applying, and .ed inherits it. Replacing it was what
-  // made the editor a grey monospace box unrelated to the text under it.
-  // A <table> is the exception: CSS table fixup wraps a stray textarea child
-  // in an anonymous cell and the layout comes apart, so a table still swaps
-  // out — and monospace is the right font for pipe-aligned source anyway.
+  // Emptied and reused rather than replaced, so everything the theme gives this
+  // element — size, weight, colour, margins, a pre's background — keeps applying
+  // and .ed inherits it. A <table> is the exception: CSS table fixup wraps a
+  // stray textarea child in an anonymous cell and the layout comes apart.
   if (host.tagName === 'PRE') ta.wrap = 'off';   // the <pre> scrolls long lines; match it
-  // Hold the block's rendered height as a floor. Source and render disagree by
-  // a lot in both directions — measured on a pasted data-URI image, 407px
-  // rendered against 2662px of wrapped source; on a plain ![](path) and on a
-  // mermaid diagram it collapses the other way, 407px to 26px and 165px to
-  // 77px, and everything below jumps a screen. Nothing to clean up: closing
-  // re-renders the document and throws this node away.
-  // border-box, or the pin backfires: min-height sizes the CONTENT box, so on a
-  // theme that pads its headings the block grows by that padding and shifts the
-  // page down — the exact thing the pin is here to stop.
-  // ...and divide by the zoom. #write carries zoom: var(--z), the font-size
-  // control, so getBoundingClientRect returns POST-zoom pixels while a
-  // min-height is written in the element's own pre-zoom ones. At the default
-  // --z of 1.2 the pin made a 26px heading 37.44px and pushed everything below
-  // it down 6px — measured, and the reason this needs its own assertion.
+  // Hold the rendered height as a floor: source and render disagree in both
+  // directions (a data-URI image is 407px rendered against 2662px of source; a
+  // diagram collapses 165px to 77px) and everything below would jump.
+  // border-box, because min-height sizes the CONTENT box and a padded heading
+  // would otherwise grow by that padding.
+  // Divide by the zoom: #write carries zoom: var(--z), so getBoundingClientRect
+  // returns POST-zoom pixels while min-height is written pre-zoom. At --z 1.2
+  // the pin turned a 26px heading into 37.44px.
   const z = +getComputedStyle(write).zoom || 1;
   const floor = { boxSizing: 'border-box',   // min-height sizes the CONTENT box
                   minHeight: host.getBoundingClientRect().height / z + 'px' };
@@ -946,16 +865,11 @@ function editBlock(el, at) {
   }
   editing = { ta, ls, le, before: value };
   ta.focus();
-  // Land the caret where the click did. The old unconditional end-of-block put
-  // it three hundred characters from the word you meant to fix, which is the
-  // single loudest "this is a form field, not your document" signal left.
-  // `at` counts characters of RENDERED text before the click; source and
-  // rendered agree exactly for a marker-free paragraph and drift by the width
-  // of whatever markup precedes the click otherwise, so clamp and accept the
-  // drift — being near the word beats being at the end of the block.
-  // A fence's rendered text starts one line into what the editor shows —
-  // whether the click hit the <code> or the <pre>'s padding (both carry the
-  // stamp now) — so put the opening fence line back before clamping.
+  // Land the caret where the click did. `at` counts RENDERED characters before
+  // the click; source and rendered agree for a marker-free paragraph and drift by
+  // the width of any markup before it, so clamp and accept the drift.
+  // A fence's rendered text starts one line into what the editor shows, so add
+  // the opening fence line back before clamping.
   const off = at == null ? null
             : at + (host.tagName === 'PRE' ? value.indexOf('\n') + 1 : 0);
   const to = off == null ? value.length : Math.min(off, value.length);
@@ -978,21 +892,18 @@ function appendBlock() {
   ta.focus();
 }
 
-// The in-flight commit, from the moment one starts until the page it triggers
-// has finished re-rendering. Module scope, NOT a flag on `editing`: the no-op
-// path calls closeEditor() before doCommit's first await, so `editing` is
-// already null while show() is still working. A flag living on `editing` is
-// unreachable in exactly that window, and a click landing in it falls through
-// to "nothing is open" and edits a block the render is about to throw away.
+// The in-flight commit, until the re-render it triggers finishes. Module scope,
+// NOT a flag on `editing`: the no-op path nulls `editing` before doCommit's
+// first await, so a flag there is unreachable in exactly the window that needs
+// guarding, and a click landing in it edits a block the render is discarding.
 let committing = null;
 
-// Resolves to { ls, delta } once the block is closed and the page re-rendered:
-// `delta` is how many lines the document grew or shrank at `ls`, which is all a
-// caller needs to find a block that used to sit below the edit. Resolves to null
-// when the save was refused and the editor is still open.
-// Callers race by construction: clicking block B blurs A's textarea, so the
-// blur handler's commit is already running by the time the click arrives. The
-// second caller joins the first instead of starting or skipping a commit.
+// Resolves to { ls, delta } once the block is closed and the page re-rendered,
+// or null when the save was refused and the editor is still open. `delta` is how
+// many lines the document grew or shrank at `ls`, which is what a caller needs to
+// re-find a block below the edit. Callers race by construction: clicking block B
+// blurs A's textarea, so the blur commit is already running when the click lands.
+// The second caller joins the first.
 function commitEdit() {
   if (committing) return committing;
   const ed = editing;
@@ -1018,10 +929,9 @@ async function doCommit(ed) {
   } else {
     next = spliceRange(ed.ls, ed.le, text);
   }
-  // dir/name: which document the renderer thinks this is. Main writes `current`
-  // either way — this only lets it refuse when that is a different file.
-  // catch, because a rejected invoke left the commit flag set and no toast: a
-  // textarea that can never be committed and never be discarded.
+  // dir/name say which document the renderer thinks this is; main writes
+  // `current` either way and uses these only to refuse a mismatch. The catch
+  // matters: a rejected invoke would leave the commit flag set forever.
   let r;
   try { r = await native.saveDoc({ text: next, baseline: source, dir: ctx.dir, name: ctx.name }) }
   catch { r = 'error' }
@@ -1034,16 +944,14 @@ async function doCommit(ed) {
   // A reload held while this save was in flight is superseded by what we just
   // wrote — applying it later would revert the edit that just succeeded.
   held = null;
-  // The whole document re-renders on every commit. Measured before deciding to
-  // do anything smarter: 71ms for 147KB / 3601 blocks of prose, code fences and
-  // tables. Not worth a partial-render path, which would have to re-stamp every
-  // data-ls below the edit. Diagrams are the exception and are already recorded
-  // at the mermaid comment in render() — that cost is not this one.
+  // Full re-render per commit: 71ms for 147KB / 3601 blocks, so a partial path
+  // that re-stamps every data-ls below the edit is not worth it. Diagrams are
+  // the exception, recorded at the mermaid comment in render().
   await show(next, { ...ctx, keepScroll: true });
   return { ls: at, delta: ed.append ? 0 : text.split('\n').length - (ed.le - ed.ls) };
 }
 
-// Appended after every render, so it survives re-renders and theme switches.
+// Re-appended after every render.
 function paintAdd() {
   document.getElementById('add-block')?.remove();
   if (!document.body.classList.contains('edit') || !canEdit() || editing) return;
@@ -1067,9 +975,8 @@ document.getElementById('edit').onclick = () =>
 write.addEventListener('click', async e => {
   if (!document.body.classList.contains('edit')) return;
   if (e.target.tagName === 'TEXTAREA') return;
-  // The ⧉ button keeps its job. Intercepting here killed its own onclick
-  // (stopPropagation in the capture phase stops the target's listeners too)
-  // and then toasted "cannot be edited in place" over a failed copy.
+  // stopPropagation in the capture phase stops the target's own listeners, so
+  // without this the ⧉ button copies nothing.
   if (e.target.classList.contains('copy')) return;
   if (getSelection().toString()) return;   // finishing a selection, not clicking
   e.stopPropagation();
@@ -1079,25 +986,19 @@ write.addEventListener('click', async e => {
   // Measured here, before anything can re-render: the element the click landed
   // in is the only place the offset exists.
   const caret = el && caretAt(el, e);
-  // `committing` and not just `editing`: see the comment on it — during a
-  // no-op close the editor is already gone while the re-render is not.
-  // Raw HTML blocks, $$…$$ math and footnote definitions render through rules
-  // that drop the token's attributes, so the src_lines stamp never reaches the
-  // DOM and closest() finds nothing. Say so instead of eating the click and
-  // letting the user conclude edit mode is broken.
-  // ponytail: the alternative is wrapping those three renderers, which risks
-  // KaTeX and the themes' own selectors for a block type nobody edits often.
+  // Raw HTML, $$ math and footnote definitions render through rules that drop
+  // token attributes, so the stamp never reaches the DOM and closest() finds
+  // nothing. Say so rather than eating the click.
+  // ponytail: wrapping those three renderers would risk KaTeX and the themes'
+  // own selectors, for block types nobody edits often.
   if (!el && !add && e.target !== write) toast(t('notEditable'));
   if (!editing && !committing) return add ? appendBlock() : el && editBlock(el, caret);
-  // Something is already open, so this click has to close it first — and that
-  // re-renders, which throws `el` away. Its line number is what survives,
-  // shifted by whatever the commit did to the line count above it. Without
-  // this the click was simply swallowed and moving to the next block took two.
+  // Something is open, so this click closes it first, and that re-render throws
+  // `el` away. Its line number survives, shifted by the commit's delta.
   const ls0 = el && blockRange(el).ls;
   const r = await commitEdit();
-  // `editing` too: a fast double-click sends both handler invocations into the
-  // same in-flight commit, and the second used to reach editBlock, hit its own
-  // "already editing" guard and no-op-close what the first had just opened.
+  // `editing` too: a fast double-click sends both invocations into the same
+  // in-flight commit, and the second would close what the first just opened.
   if (!r || editing) return;               // refused, or someone already reopened
   if (add) return appendBlock();
   if (ls0 == null) return;                 // clicked the margin, not a block
@@ -1106,16 +1007,13 @@ write.addEventListener('click', async e => {
 }, true);
 
 // --- history: ⌘[ back / ⌘] forward across opened files --------------------------
-// navTo holds the path a ⌘[/⌘] is waiting on — not a bare flag: the open is an
-// async round trip, and a second press before it lands must not be mistaken for
-// a fresh navigation (that wipes the forward stack).
+// navTo holds the path a ⌘[/⌘] is waiting on, not a bare flag: the open is async,
+// and a second press before it lands must not read as a fresh navigation.
 let histBack = [], histFwd = [], histCur = null, navTo = null;
 function trackHist(p) {
   if (navTo) { if (navTo === p) navTo = null; histCur = p; return }
-  // Capped like recents two hundred lines down, and for the same reason:
-  // this is the only container in the app that grew for the whole session
-  // with nothing ever trimming it. Measured at 198 entries after 200 opens.
-  // Oldest end, so ⌘[ keeps the depth anyone actually walks back.
+  // Capped like recents: nothing else trimmed this, and it grew all session.
+  // Oldest end goes, so ⌘[ keeps the depth anyone actually walks back.
   if (histCur && histCur !== p) { histBack = [...histBack, histCur].slice(-30); histFwd = [] }
   histCur = p;
 }
@@ -1129,15 +1027,14 @@ async function goHist(back) {
 }
 
 // --- toast: one-line feedback, fades out by itself -----------------------------
-// `toastT` doubles as the "a fade is still pending" flag — 0 once it has run.
+// toastT doubles as the "fade pending" flag — 0 once it has run.
 let toastT = 0, toastSticky = false;
 // `sticky` skips the fade: for a state that does NOT heal in 1.6 seconds, a
 // message that disappears is worse than none (see show()'s render catch).
 function toast(msg, sticky) {
   const el = document.getElementById('toast');
-  // A second message inside the fade window used to replace the first with no
-  // trace: two unopenable files in a row showed only the second, and the first
-  // was unrecoverable. Stack instead of clobber — the window bounds the growth.
+  // Stack rather than clobber: two unopenable files in a row would otherwise
+  // show only the second. The fade window bounds the growth.
   el.textContent = toastT && !toastSticky && el.textContent && el.textContent !== msg
     ? el.textContent + ' · ' + msg : msg;
   el.style.opacity = 1;
@@ -1219,11 +1116,9 @@ const menu = document.getElementById('menu');
 const askBody = document.getElementById('ask-body');
 const askInput = document.getElementById('ask-input');
 const askStop = document.getElementById('ask-stop');
-// Stop the answer, keep the panel and keep what has arrived. Deliberately does
-// NOT bump `run` the way closeAsk() does: main's ask() returns the history on
-// the cancel path with the orphan tool_calls already shed, so letting send()
-// come home normally is what keeps `convo` valid for the next question. Bumping
-// it would drop that history and leave a user turn with no reply behind it.
+// Stop the answer, keep the panel and what arrived. Deliberately does NOT bump
+// `run`: main returns the history on the cancel path with orphan tool_calls
+// already shed, so letting send() come home keeps `convo` valid.
 askStop.onclick = () => native?.askCancel();
 let selected = '';
 
@@ -1277,14 +1172,9 @@ const bubble = (cls, html) => {
   return d;
 };
 
-// One render per frame, not per chunk. mdChat.render() re-parses the WHOLE
-// answer every time, so per-chunk was cleanly O(n^2): measured on 60-byte
-// chunks, a 30KB answer full of tables cost 1564ms in total and a 60KB one
-// 6264ms, with the last render alone crossing the frame budget at 20.5ms.
-// Coalescing to a frame cuts the 30KB case 7.9x (1564 -> 200ms) and leaves the
-// final render identical — nothing between two paints was ever on screen.
-// (An earlier comment here said a throttle would buy nothing. That was measured
-// on 12KB of prose, which is the one shape where it is true.)
+// One render per frame, not per chunk: mdChat.render() re-parses the whole
+// answer every time, so per-chunk is O(n^2) — a 30KB answer cost 1564ms against
+// 200ms coalesced. The final render is identical either way.
 let paintReq = 0;
 const paintLive = () => {
   paintReq = 0;
@@ -1321,20 +1211,15 @@ async function send(text, shown = text) {
 
   liveText = '';
   live = bubble('bot wait', '<i></i><i></i><i></i>');
-  // Emptied HERE, not in the tail below. The tail runs after the whole answer
-  // has streamed, so the question you just sent sat in the box — greyed out,
-  // for as long as the reply took — while an identical copy of it was already
-  // painted as a bubble right above.
+  // Emptied here, not in the tail: the tail runs after the whole answer has
+  // streamed, leaving the question greyed out in the box the entire time.
   askInput.value = '';
   askInput.disabled = true;
   askStop.hidden = false;
 
   const my = ++run;
-  // Sibling of commitEdit's wedge, and the last `native.*` await with durable
-  // state and no catch. A rejected invoke (a hand-edited `"baseURL": 123` makes
-  // ask() throw on baseURL.includes before any try) left askInput.disabled true
-  // forever — and openPanel() returns false while it is, so every later ⌘J and
-  // right-click → Explain silently did nothing.
+  // A rejected invoke would leave askInput.disabled true forever, and
+  // openPanel() returns false while it is — every later ⌘J would do nothing.
   let r;
   try { r = await native.ask(convo) } catch (e) { r = { error: '' + (e.message || e) } }
   // Closed (or superseded) while we waited: no focus theft into an off-screen
@@ -1564,23 +1449,12 @@ filesBox.addEventListener('toggle', e => {
 }, true);
 
 // --- keyboard: NERDTree keys over the same <details> ---------------------------
-// The visible rows, recomputed on every keystroke rather than cached — a cached
-// list is stale the moment you fold something.
-// The honest per-keystroke number, at the 2000-file cap: ~4ms on a flat tree,
-// ~9ms on a deep one. Not the 0.91ms a tight loop reports — a real keydown runs
-// treeRows() TWICE (the handler's own call plus treeMark's), repaints .cur
-// across the pane and pays a style recalc a loop never does. And folding makes
-// it worse, not better: walking content-visibility:hidden rows costs 2.2ms
-// against 1.1ms for the same tree unfolded, and deleting those subtrees instead
-// of folding them drops it to 0.0ms — the cost IS the hidden rows.
-// Still no cache, and now for a measured reason rather than a guessed one:
-// holding j for 3s showed 10 long frames out of 166, against 25 of 179 for a
-// key the tree ignores. It is under the noise. A cache would buy 2ms and owe a
-// staleness bug on every fold.
+// Recomputed per keystroke rather than cached: a cached list is stale the moment
+// you fold something. ~4-9ms at the 2000-file cap, under the noise floor of a
+// held key, so a cache would buy 2ms and owe a staleness bug on every fold.
 // checkVisibility(), not offsetParent: this Chromium hides a closed <details>'
 // content with content-visibility on ::details-content, so a folded row keeps
-// both its offsetParent and display:inline. Measured — `h` folded the branch and
-// the rows inside it stayed in the cursor's list.
+// both its offsetParent and display:inline.
 const treeRows = () => [...filesBox.querySelectorAll('summary, a')].filter(el => el.checkVisibility());
 let treeCur = 0;
 function treeMark(i) {
@@ -1681,13 +1555,10 @@ setSide(!!native && localStorage.mdreadSide === 'files');
 filesBox.onclick = e => {
   const row = e.target.closest('summary, a');
   if (!row) return;
-  // a click is another way to move the cursor — without this the next `j` jumps
-  // back to wherever the keyboard left it, and mouse and keys are two interfaces.
-  // The row list here is still the pre-toggle one, but a folded summary keeps its
-  // index (only its descendants go), so the lookup holds either way.
-  // treeMark, not a bare assignment: setting treeCur repainted nothing, so the
-  // `.cur` sat on the previously selected row — and after a mouse fold, on a row
-  // the fold had just hidden, i.e. no visible cursor at all until the next key.
+  // A click moves the cursor too, or the next `j` jumps back to wherever the
+  // keyboard left it. The row list is still the pre-toggle one, but a folded
+  // summary keeps its index, so the lookup holds. treeMark, not a bare
+  // assignment: setting treeCur alone repaints nothing.
   const i = treeRows().indexOf(row);
   if (i >= 0) treeMark(i);
   if (row.tagName === 'A') row.dataset.p ? qOpen(row.dataset.p) : native.pick();   // no path = the empty state
@@ -1734,32 +1605,20 @@ cfgBox.onkeydown = async ev => {
   setTimeout(() => document.body.classList.remove('cfg'), 700);
 };
 
-// What Esc dismisses: the TOP layer, and only that one. Closing the lot meant an
-// Esc aimed at ⌘F / ⌘P / ⌘, / ⌘/ also tore down the ask panel behind them — and
-// since closeAsk() cancels, that silently destroyed a running answer.
-// "Top" is just the z-index index.html already assigns, read top-down:
-// lightbox 80 > cfg/keys/quick 60 > menu/note 55 > find 50 > ask 44. Still
-// hand-enumerated rather than a registry: the closers carry side effects
-// (stopFind, repainting annotations, cancelling the generation). Outline, edit
-// mode and idle-off are deliberately absent — Esc has never closed them, and
-// edit mode has its own Esc inside the textarea.
+// Esc dismisses the TOP layer only. Closing everything meant an Esc aimed at ⌘F
+// also tore down the ask panel behind it, and closeAsk() cancels, so that
+// destroyed a running answer.
 function closeAll() {
   const cls = c => document.body.classList.contains(c);
   const drop = c => () => document.body.classList.remove(c);
   const el = id => document.getElementById(id);
-  // Sorted by the z-index the stylesheet actually assigns, not by a hand-kept
-  // transcription of it. The old array carried the order in its own sequence
-  // and a comment explaining that the sequence came from index.html — two
-  // copies of one rule, and they had already drifted: #menu and #note are both
-  // z-index 55, ties break on DOM order, #note comes second and therefore
-  // paints ON TOP, and the array closed #menu first. Unobservable only because
-  // the mousedown listener above closes the note before a right-click can raise
-  // the menu. Array.sort is stable, so equal z-indexes keep the order below,
-  // which is DOM order — the browser's own tie-break.
-  // Still hand-enumerated rather than a registry: the closers carry side
+  // Sorted by the z-index the stylesheet assigns, not a transcription of it.
+  // Array.sort is stable, so ties keep the order below, which is DOM order —
+  // the browser's own tie-break.
+  // Hand-enumerated rather than a registry because the closers carry side
   // effects (stopFind, repainting annotations, cancelling the generation).
-  // Outline, edit mode and idle-off are deliberately absent — Esc has never
-  // closed them, and edit mode has its own Esc inside the textarea.
+  // Outline, edit mode and idle-off are absent on purpose: Esc has never closed
+  // them, and edit mode has its own Esc inside the textarea.
   [[lightbox, lightbox.style.display === 'grid', () => lightbox.style.display = 'none'],
    [el('cfg'), cls('cfg'), drop('cfg')],
    [el('keys'), cls('keys'), drop('keys')],
@@ -1834,10 +1693,9 @@ addEventListener('drop', e => {
 });
 
 // --- chrome -----------------------------------------------------------------
-// Yes, a synchronous localStorage write per scroll event. Measured before
-// anyone debounces it: 7.6us for the whole handler, of which setItem is 7us —
-// 0.09% of a 120Hz frame budget. Debouncing it would cost the scroll position
-// on a hard quit, which is the one thing this line exists to prevent.
+// A synchronous localStorage write per scroll event: 7.6us for the handler,
+// 0.09% of a 120Hz frame. Debouncing would lose the position on a hard quit,
+// which is the one thing this exists to prevent.
 addEventListener('scroll', () => {
   const max = document.body.scrollHeight - innerHeight;
   document.getElementById('bar').style.width = (max > 0 ? scrollY / max * 100 : 0) + '%';
@@ -1850,14 +1708,10 @@ function copyAll() {
   toast(t('copied'));
 }
 
-// App-menu commands. The shell sends the name (see onKey); nothing here is a
-// real keystroke, so these must never depend on where focus is. Nothing here is
-// reachable without the shell either — hence no `native` guards inside them.
-// Every word main.js sends over the `key` channel must have an entry here.
-// Four of them (t, =, -, 0) used to fall through to a SYNTHETIC KeyboardEvent
-// decoded by the global handler below — a second decode path for the same menu,
-// and one where a typo on either side did nothing at all, silently. One path
-// now; selftest() asserts main's whole vocabulary is covered.
+// App-menu commands. The shell sends the name (see onKey), so none of these may
+// depend on where focus is; none is reachable without the shell either, hence no
+// `native` guards. Every word main.js sends over the `key` channel needs an
+// entry here — selftest() asserts the whole vocabulary is covered.
 const CMD = {
   settings: openSettings, quickopen: openQuick, find: openFind, askdoc: openAskDoc,
   tree: toggleTree, keys: openKeys,
@@ -1955,10 +1809,8 @@ async function selftest() {
         && at(write.querySelector('table[data-ls]')).startsWith('| a | b |')
         && !!write.querySelector('.mermaid[data-ls]'));   // diagrams stay editable too
     })(),
-    // The line rules as pure functions, which is all they ever were — every one
-    // of these used to need a temp dir, an IPC open and a real disk write to
-    // exercise. `el` is a stand-in for a stamped element: blockRange only reads
-    // dataset, so an object literal is a legal one.
+    // The line rules as pure functions. `el` stands in for a stamped element:
+    // blockRange only reads dataset, so an object literal is a legal one.
     // Every word main.js's menu sends over the `key` channel resolves to a CMD
     // entry. Nothing used to check the payload side at all — KEYS_PANEL checks
     // the accelerator labels — so a typo on either end was silent. The list is
