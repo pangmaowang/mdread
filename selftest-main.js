@@ -2473,9 +2473,10 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
 
     // The CSP is the one containment mechanism nothing asserted. The strip
     // list and isolation have DOC_CANNOT_HIDE_UI, the scheme test has
-    // NO_META_NAV and EXTERNAL_SCHEME — but the line that stops a document
-    // phoning home (img-src without http/https, connect-src none) was guarded
-    // by its own comment and nothing else.
+    // NO_META_NAV and EXTERNAL_SCHEME — but the CSP line was guarded by its
+    // own comment and nothing else. Both halves are asserted: remote images
+    // LOAD (opened by choice — display beat the tracking-pixel concern), and
+    // fetch/XHR stays dead (connect-src 'none').
     // Served from a throwaway LOCAL server, and that is the whole point: the
     // first version of this leg pointed at https://example.com and passed with
     // the CSP deliberately loosened, because this machine has no route out —
@@ -2508,7 +2509,7 @@ module.exports = ({ app, win, TOOLS, open, listTree, read, CONFIG, saveDoc, ask,
       srv.close();
       const r = /^\{/.test(v) ? JSON.parse(v) : null;
       console.log('CONTAINMENT ' + v.slice(0, 80)
-        + ' ' + (!!r && r.img === 'blocked' && r.net === 'blocked'));
+        + ' ' + (!!r && r.img === 'loaded' && r.net === 'blocked'));
     }
 
     // The renderer's own selftest() — katex, mermaid, srcMap, the annotation

@@ -6,7 +6,8 @@ contextBridge.exposeInMainWorld('mdread', {
   // points the renderer never sees (argv, dock, Open Recent, the watcher).
   onToast: cb => ipcRenderer.on('toast', (_, m) => cb(m)),
   onKey: cb => ipcRenderer.on('key', (_, k) => cb(k)),
-  pick: () => ipcRenderer.invoke('pick'),
+  pick: dir => ipcRenderer.invoke('pick', !!dir),
+  openFolder: p => ipcRenderer.invoke('open-folder', p),
   openPath: p => ipcRenderer.invoke('open-path', p),
   listDir: d => ipcRenderer.invoke('list-dir', d),
   listTree: d => ipcRenderer.invoke('list-tree', d),

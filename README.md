@@ -35,8 +35,7 @@ Press `?` for the shortcuts.
 macOS Apple Silicon, Node 18+:
 
 ```bash
-npm install && npm run dist
-cp -R dist/mac-arm64/MDRead.app /Applications/
+npm install && npm run install-app
 ```
 
 The AI needs your own key: "MDRead → Settings…" (`⌘,`). For development,

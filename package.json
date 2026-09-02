@@ -6,7 +6,8 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder"
+    "dist": "electron-builder",
+    "install-app": "npm run dist && (osascript -e 'quit app \"MDRead\"' || true) && rm -rf /Applications/MDRead.app && cp -R dist.noindex/mac-arm64/MDRead.app /Applications/ && codesign --force --deep --sign - --identifier io.github.pangmaowang.mdread /Applications/MDRead.app && /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/MDRead.app"
   },
   "devDependencies": {
     "electron": "^43.2.0",
@@ -15,6 +16,9 @@
   "build": {
     "appId": "io.github.pangmaowang.mdread",
     "productName": "MDRead",
+    "directories": {
+      "output": "dist.noindex"
+    },
     "files": [
       "main.js",
       "preload.js",

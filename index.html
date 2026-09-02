@@ -1,10 +1,12 @@
 <!doctype html>
 <meta charset="utf-8">
-<!-- img-src omits http:/https: on purpose: a document is untrusted input, and a
-     remote <img> (or srcset, inline style url(), SVG <image>) is a phone-home on
-     open. Escape hatch for anyone who wants README badges: add ` https:` below.
-     form-action does NOT fall back to default-src, hence the explicit 'none'. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file:; font-src 'self'; connect-src 'none'; form-action 'none'">
+<!-- img-src allows http:/https: by an explicit call: remote images (README
+     badges, hotlinked figures) render, and yes, that means a document can
+     phone home with a tracking pixel on open — display won over that. The
+     rest of the containment stands: no remote scripts/styles/fonts, no
+     fetch/XHR (connect-src 'none'), no form submits. CONTAINMENT asserts
+     both halves. form-action does NOT fall back to default-src, hence 'none'. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file: https: http:; font-src 'self'; connect-src 'none'; form-action 'none'">
 <title>MDRead</title>
 <link rel="stylesheet" href="Resources/vendor/katex/katex.min.css">
 <link rel="stylesheet" href="Resources/vendor/texmath.css">
@@ -256,6 +258,10 @@ body:not(.electron) #side-tabs, body:not(.electron) #side-files { display: none 
         background: rgba(127,127,127,.05); cursor: pointer }
 body.loaded #drop { display: none }
 body.dragging #drop { display: grid; background: rgba(127,127,127,.18) }
+/* A fresh folder pick has a tree but no document, so this layer is still up —
+   and at z-index 60 it sat over the rail (z 40), so a click on a tree row hit
+   this and reopened the pick dialog. Start right of the rail when it's open. */
+body.outline #drop { left: var(--rail) }
 
 /* Electron: traffic lights float over the content, so reserve a drag strip.
    #hud sits above it and opts out, otherwise the dropdown becomes undraggable. */
@@ -449,6 +455,7 @@ body.ask { padding-right: var(--ask) }
   <div class="sep"></div>
   <span id="pick-wrap"><select id="pick"></select></span>
   <div class="sep" id="gear-sep"></div>
+  <button id="copy-all">⧉</button>
   <button id="edit">✎</button>
   <button id="gear">⚙</button>
   <div class="sep"></div>

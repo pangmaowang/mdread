@@ -1,5 +1,6 @@
 node_modules/
-dist/
+# .noindex keeps Spotlight/Launch Services from registering the build as a second app
+dist.noindex/
 
 # never commit a config — the API key lives in ~/.mdread.json, not here
 .mdread.json

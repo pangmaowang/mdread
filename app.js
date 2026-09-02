@@ -19,7 +19,7 @@ addEventListener('unhandledrejection', e => fatal('⚠ ' + (e.reason?.message ||
 // app menu and model prompts (synced through save-config {lang}).
 const I18N = {
   zh: {
-    dropHint: '拖入 .md 文件开始阅读<br><small>（图片和 md 一起拖进来）</small>',
+    dropHint: '拖入 .md 文件或文件夹开始阅读<br><small>（图片和 md 一起拖进来）</small>',
     toc: '目录（t）', smaller: '缩小（-）', larger: '放大（+）', themeT: '主题',
     gearT: '模型与 API Key（⌘,）', langT: 'Switch to English',
     explain: '解释一下', explainP: '解释下面这段内容，简明扼要，用中文：',
@@ -32,9 +32,9 @@ const I18N = {
     quickPh: '搜最近文件和同目录 md，↑↓ 选，回车打开',
     hl: '高亮', hlNote: '高亮并写笔记', notePh: '写点笔记…', delAnno: '删除高亮',
     findPh: '查找…', annoTitle: '标注', exported: '已导出 ✓', noAnnosToast: '这篇还没有标注',
-    copy: '复制代码', askDoc: '问本文', copied: '已复制全文 ✓', exportFail: '导出失败',
+    copy: '复制代码', copyAllT: '复制全文', askDoc: '问本文', copied: '已复制全文 ✓', exportFail: '导出失败',
     editT: '编辑模式（⌘E）', addBlock: '＋ 在这里补充…', notEditable: '这一块不能就地编辑',
-    tabToc: '目录', tabFiles: '文件', pickFolder: '＋ 打开文件夹…', treeCapped: '文件太多，列表已截断',
+    tabToc: '目录', tabFiles: '文件', pickFolder: '＋ 打开文件夹…', wsOpened: '已打开文件夹：', treeCapped: '文件太多，列表已截断',
     treeUnreadable: '有目录读不了，已跳过',
     saveConflict: '文件已被外部修改，没有覆盖', saveFail: '保存失败', editLost: '未保存的编辑已丢弃',
     saveEncoding: '不是 UTF-8 文件，没有改写',
@@ -54,7 +54,7 @@ const I18N = {
     keysHint: '按 ? 或 ⌘/ 打开这张表，Esc 关掉。带 ⌘ 的多数在应用菜单里也能找到（⌘E 和 ⌘Enter 只在这里）。',
     keys: [
       ['打开文件', [
-        ['⌘O', '打开文件'],
+        ['⌘O', '打开文件或文件夹'],
         ['⇧⌘O', '打开文件夹（成为工作区）'],
         ['⌘P', '快速打开：最近 + 工作区 + 同目录，模糊搜索'],
         ['⌘[ / ⌘]', '后退 / 前进'],
@@ -75,7 +75,6 @@ const I18N = {
         ['+ / - / 0', '字号放大 / 缩小 / 复位（菜单里是 ⌘+ / ⌘- / ⌘0）'],
         ['h', '常驻显示右上角控件'],
         ['点击图片', '放大看'],
-        ['⇧⌘C', '复制整篇原文'],
       ]],
       ['标注与编辑', [
         ['划词右键', '高亮 / 写笔记 / 问 AI'],
@@ -91,7 +90,7 @@ const I18N = {
     ],
   },
   en: {
-    dropHint: 'Drop a .md file to start reading<br><small>(drag its images along)</small>',
+    dropHint: 'Drop a .md file or a folder to start reading<br><small>(drag its images along)</small>',
     toc: 'Outline (t)', smaller: 'Smaller (-)', larger: 'Larger (+)', themeT: 'Theme',
     gearT: 'Model & API key (⌘,)', langT: '切换到中文',
     explain: 'Explain', explainP: 'Explain the following, briefly and clearly:',
@@ -104,10 +103,10 @@ const I18N = {
     quickPh: 'Recent & sibling files — ↑↓ select, Enter opens',
     hl: 'Highlight', hlNote: 'Highlight + note', notePh: 'Add a note…', delAnno: 'Remove highlight',
     findPh: 'Find…', annoTitle: 'Annotations', exported: 'Exported ✓', noAnnosToast: 'No annotations yet',
-    copy: 'Copy code', askDoc: 'Ask this doc', copied: 'Copied ✓', exportFail: 'Export failed',
+    copy: 'Copy code', copyAllT: 'Copy whole document', askDoc: 'Ask this doc', copied: 'Copied ✓', exportFail: 'Export failed',
     editT: 'Edit mode (⌘E)', addBlock: '＋ Add something here…',
     notEditable: 'This block cannot be edited in place',
-    tabToc: 'Outline', tabFiles: 'Files', pickFolder: '＋ Open a folder…',
+    tabToc: 'Outline', tabFiles: 'Files', pickFolder: '＋ Open a folder…', wsOpened: 'Opened folder: ',
     // capitalized because this renders standalone as the ⌘P notice, not only as
     // the ' · ' suffix in the file pane's header
     treeCapped: 'Too many files — list truncated',
@@ -124,7 +123,7 @@ const I18N = {
     keysHint: 'Press ? or ⌘/ for this sheet, Esc to close. Most ⌘ keys are in the app menu too (⌘E and ⌘Enter are not).',
     keys: [
       ['Opening files', [
-        ['⌘O', 'Open a file'],
+        ['⌘O', 'Open a file or folder'],
         ['⇧⌘O', 'Open a folder (becomes the workspace)'],
         ['⌘P', 'Quick open: recents + workspace + siblings, fuzzy'],
         ['⌘[ / ⌘]', 'Back / forward'],
@@ -145,7 +144,6 @@ const I18N = {
         ['+ / - / 0', 'Bigger / smaller / actual size (⌘+ / ⌘- / ⌘0 in the menu)'],
         ['h', 'Pin the top-right controls'],
         ['Click', 'Zoom an image'],
-        ['⇧⌘C', 'Copy the whole document source'],
       ]],
       ['Annotating and editing', [
         ['Right-click', 'On a selection: highlight / note / ask AI'],
@@ -509,7 +507,14 @@ async function paint(text, opts = {}) {
 async function load(files) {
   const list = [...files];
   const mdFile = list.find(f => /\.(md|markdown|mdown|mkd|txt)$/i.test(f.name));
-  if (!mdFile) return;
+  // No document in the drop — maybe it was a folder, which becomes the workspace.
+  if (!mdFile) {
+    if (native && list[0]) {
+      const p = native.pathFor(list[0]);
+      if (p && await native.openFolder(p)) return;
+    }
+    return;
+  }
   // In Electron a dropped file has a real path — route it through the main
   // process open() so images, the file watcher, recents and history all work,
   // exactly as if it had been opened via ⌘O.
@@ -551,6 +556,17 @@ if (native) {
   native.onOpen(d => {
     if (d.keepScroll && editing && editing.ta.value !== editing.before) { held = d; return toast(t('editHeld')) }
     held = null;
+    // The workspace follows the document: open one article and the tree shows
+    // its whole folder, no separate folder pick needed. Opening inside the
+    // current workspace keeps it (a deliberately broad root must not be
+    // narrowed to every subfolder visited).
+    if (!d.keepScroll && d.dir) {
+      const ws = folder().replace(/\/+$/, '');
+      if (!ws || !(d.dir + '/').startsWith(ws + '/')) {
+        localStorage.mdreadFolder = d.dir;
+        buildTree();
+      }
+    }
     show(d.text, d);
   });
   // One decode path. An unknown word is a bug in main.js's menu, not something
@@ -1316,6 +1332,9 @@ native?.onFolder(d => {
   buildTree();
   setSide(true);
   document.body.classList.add('outline');
+  // Say it happened: with no document open the main area keeps its drop hint,
+  // and a tree quietly appearing in the rail read as "nothing happened".
+  toast(t('wsOpened') + base(d));
 });
 
 async function openQuick() {
@@ -1327,7 +1346,8 @@ async function openQuick() {
   const sibs = ctx.dir ? (await native.listDir(ctx.dir)).map(n => dir + '/' + n) : [];
   // the truncation matters most here: a search box is where you go *because*
   // you cannot find a file, and a short list reads as "it isn't there"
-  const tree = folder() ? await native.listTree(folder()) : { files: [], capped: false };
+  let tree = folder() ? await native.listTree(folder()) : { files: [], capped: false };
+  if (tree.gone) tree = { files: [], capped: false };   // dead workspace — buildTree clears it
   // Same reasoning for `unreadable`: a folder the walk was refused is missing
   // rows the user can see in Finder, and silence reads as "it isn't there".
   qCapped = [tree.capped && t('treeCapped'), tree.unreadable && t('treeUnreadable')]
@@ -1427,7 +1447,14 @@ async function buildTree() {
   if (!dir) { filesBox.innerHTML = `<a>${esc(t('pickFolder'))}</a>`; return treeMark(treeCur) }
   // say so when the walk hit its budget — a silently short tree reads as
   // "that file doesn't exist"
-  const { files, capped, unreadable } = await native.listTree(dir);
+  const { files, capped, unreadable, gone } = await native.listTree(dir);
+  // The workspace root no longer exists (deleted, moved, volume gone) — a live
+  // path to nothing. Forget it and fall back to the pick-a-folder empty state.
+  if (gone) {
+    localStorage.removeItem('mdreadFolder');
+    filesBox.innerHTML = `<a>${esc(t('pickFolder'))}</a>`;
+    return treeMark(treeCur);
+  }
   // `unreadable` is the other way rows go missing: a subdirectory the walk was
   // refused was omitted with capped:false, and an unreadable ROOT gave a blank
   // panel with nothing at all to explain it.
@@ -1561,7 +1588,7 @@ filesBox.onclick = e => {
   // assignment: setting treeCur alone repaints nothing.
   const i = treeRows().indexOf(row);
   if (i >= 0) treeMark(i);
-  if (row.tagName === 'A') row.dataset.p ? qOpen(row.dataset.p) : native.pick();   // no path = the empty state
+  if (row.tagName === 'A') row.dataset.p ? qOpen(row.dataset.p) : native.pick(true);   // no path = the empty state, a folder pick
 };
 
 // --- settings card (⌘, or MDRead → 设置…) ------------------------------------
@@ -1651,6 +1678,7 @@ function applyLang() {
   const set = (id, k) => document.getElementById(id).title = t(k);
   set('toc', 'toc'); set('fs-minus', 'smaller'); set('fs-plus', 'larger');
   set('pick', 'themeT'); set('gear', 'gearT'); set('lang', 'langT'); set('edit', 'editT');
+  set('copy-all', 'copyAllT');
   document.getElementById('lang').textContent = LANG === 'zh' ? 'EN' : '中';
   document.getElementById('drop').innerHTML = t('dropHint');
   document.querySelector('#cfg h4').textContent = t('cfgTitle');
@@ -1707,6 +1735,7 @@ function copyAll() {
   navigator.clipboard.writeText(source);
   toast(t('copied'));
 }
+document.getElementById('copy-all').onclick = copyAll;
 
 // App-menu commands. The shell sends the name (see onKey), so none of these may
 // depend on where focus is; none is reachable without the shell either, hence no
@@ -1723,9 +1752,11 @@ const CMD = {
 };
 
 addEventListener('keydown', e => {
-  if (e.metaKey && e.key === 'o') { e.preventDefault(); input.click(); return }
-  // browser mode only — in Electron the menu accelerator gets there first
-  if (e.metaKey && e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); return copyAll() }
+  // Browser mode ONLY. In Electron this must not run: on macOS the page sees
+  // the keystroke before the menu does, and a preventDefault here swallowed
+  // the ⌘O accelerator — every ⌘O opened the <input type=file> chooser (file
+  // filter, no folders) instead of main's showOpenDialog, whatever pick() did.
+  if (!native && e.metaKey && e.key === 'o') { e.preventDefault(); input.click(); return }
   if (e.metaKey && e.key.toLowerCase() === 'e') {
     e.preventDefault();
     return setEdit(!document.body.classList.contains('edit'));
@@ -1738,7 +1769,8 @@ addEventListener('keydown', e => {
   else if (e.key === '-') setZoom(zoom - .1);
   else if (e.key === '0') setZoom(1);
   else if (e.key === 'h') document.body.classList.toggle('idle-off');
-  // '?' is Shift+/ — the browser-mode path; in Electron the Help accelerator wins
+  // '?' (Shift+/) works in both modes; the menu's ⌘/ is a separate key, so
+  // nothing here can shadow it — unlike the ⌘O case above.
   else if (e.key === '?') openKeys();
 });
 
